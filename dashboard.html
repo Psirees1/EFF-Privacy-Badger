@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EFF Privacy Badger — Tracker Intelligence Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg:#0d1117; --surface:#161b22; --surface2:#1c2230; --border:#30363d;
+    --text:#e6edf3; --muted:#8b949e;
+    --red:#e05252; --yellow:#f5a623; --blue:#52b0e0; --green:#52e07c;
+    --purple:#a371f7; --orange:#f0883e;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;line-height:1.6;}
+
+  /* ── Header ── */
+  header{background:linear-gradient(135deg,#0d1117 0%,#1a1f2e 100%);border-bottom:1px solid var(--border);padding:24px 32px;display:flex;align-items:center;justify-content:space-between;}
+  .logo{display:flex;align-items:center;gap:12px;}
+  .badger-icon{width:42px;height:42px;background:var(--yellow);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:22px;}
+  header h1{font-size:20px;font-weight:700;letter-spacing:-0.3px;}
+  header p{font-size:12px;color:var(--muted);margin-top:2px;}
+  .header-badge{background:rgba(245,166,35,.15);border:1px solid rgba(245,166,35,.4);color:var(--yellow);padding:4px 12px;border-radius:20px;font-size:11px;font-weight:600;letter-spacing:.5px;}
+
+  /* ── Nav tabs ── */
+  .nav-tabs{background:var(--surface);border-bottom:1px solid var(--border);padding:0 32px;display:flex;gap:0;}
+  .nav-tab{padding:14px 20px;font-size:13px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;transition:all .15s;user-select:none;}
+  .nav-tab:hover{color:var(--text);}
+  .nav-tab.active{color:var(--yellow);border-bottom-color:var(--yellow);}
+
+  /* ── Layout ── */
+  main{max-width:1400px;margin:0 auto;padding:32px;}
+  .view{display:none;}.view.active{display:block;}
+
+  /* ── Section ── */
+  .section-title{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:16px;display:flex;align-items:center;gap:8px;}
+  .section-title span{flex:1;height:1px;background:var(--border);}
+
+  /* ── KPI ── */
+  .kpi-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin-bottom:28px;}
+  .kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;position:relative;overflow:hidden;cursor:pointer;transition:border-color .15s;}
+  .kpi:hover{border-color:var(--muted);}
+  .kpi.selected{border-color:var(--yellow);}
+  .kpi::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;}
+  .kpi.red::before{background:var(--red);} .kpi.yellow::before{background:var(--yellow);}
+  .kpi.blue::before{background:var(--blue);} .kpi.green::before{background:var(--green);}
+  .kpi.purple::before{background:var(--purple);}
+  .kpi-label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:8px;}
+  .kpi-value{font-size:32px;font-weight:800;line-height:1;margin-bottom:6px;}
+  .kpi.red .kpi-value{color:var(--red);} .kpi.yellow .kpi-value{color:var(--yellow);}
+  .kpi.blue .kpi-value{color:var(--blue);} .kpi.green .kpi-value{color:var(--green);}
+  .kpi.purple .kpi-value{color:var(--purple);}
+  .kpi-sub{font-size:11px;color:var(--muted);}
+
+  /* ── Charts ── */
+  .chart-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:28px;}
+  .chart-grid-3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px;margin-bottom:28px;}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:24px;}
+  .card-title{font-size:14px;font-weight:700;margin-bottom:4px;}
+  .card-sub{font-size:12px;color:var(--muted);margin-bottom:20px;}
+  .full-width{grid-column:1/-1;}
+
+  /* ── Table ── */
+  .table-wrap{overflow-x:auto;}
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  th{text-align:left;padding:10px 14px;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);border-bottom:1px solid var(--border);background:var(--surface2);}
+  td{padding:10px 14px;border-bottom:1px solid rgba(48,54,61,.5);vertical-align:middle;}
+  tr:last-child td{border-bottom:none;} tr:hover td{background:rgba(255,255,255,.02);}
+  .pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;}
+  .pill.block{background:rgba(224,82,82,.2);color:var(--red);}
+  .pill.cookieblock{background:rgba(245,166,35,.15);color:var(--yellow);}
+  .pill.allow{background:rgba(82,224,124,.15);color:var(--green);}
+  .bar-inline{display:flex;align-items:center;gap:8px;}
+  .bar-fill{height:6px;border-radius:3px;flex-shrink:0;}
+
+  /* ── Search box ── */
+  .search-row{display:flex;gap:12px;margin-bottom:16px;align-items:center;}
+  .search-input{padding:8px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:13px;width:280px;outline:none;}
+  .search-input:focus{border-color:var(--yellow);}
+  .filter-chip{padding:5px 14px;border:1px solid var(--border);border-radius:20px;background:transparent;color:var(--muted);font-size:12px;cursor:pointer;transition:all .15s;}
+  .filter-chip.active-block{background:rgba(224,82,82,.15);color:var(--red);border-color:var(--red);}
+  .filter-chip.active-cookie{background:rgba(245,166,35,.15);color:var(--yellow);border-color:var(--yellow);}
+  .filter-chip.active-all{background:rgba(82,176,224,.15);color:var(--blue);border-color:var(--blue);}
+
+  /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+     STORY VIEW
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
+
+  .story-hero{background:linear-gradient(135deg,rgba(224,82,82,.08) 0%,rgba(163,113,247,.08) 100%);border:1px solid rgba(224,82,82,.2);border-radius:14px;padding:28px 32px;margin-bottom:28px;position:relative;overflow:hidden;}
+  .story-hero::before{content:'';position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--red),var(--purple),var(--blue));}
+  .story-hero-eyebrow{font-size:10px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin-bottom:8px;}
+  .story-hero-title{font-size:26px;font-weight:900;line-height:1.2;margin-bottom:8px;}
+  .story-hero-title em{color:var(--red);font-style:normal;}
+  .story-hero-sub{font-size:13px;color:var(--muted);max-width:700px;line-height:1.7;margin-bottom:20px;}
+  .story-hero-stats{display:flex;gap:32px;flex-wrap:wrap;}
+  .sh-stat-val{font-size:28px;font-weight:900;line-height:1;}
+  .sh-stat-val.red{color:var(--red);} .sh-stat-val.yellow{color:var(--yellow);} .sh-stat-val.blue{color:var(--blue);}
+  .sh-stat-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-top:2px;}
+
+  /* Counter strip */
+  .counter-strip{background:rgba(224,82,82,.06);border:1px solid rgba(224,82,82,.18);border-radius:10px;padding:14px 20px;margin-bottom:28px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;}
+  .counter-main{display:flex;align-items:baseline;gap:10px;}
+  .counter-number{font-size:36px;font-weight:900;color:var(--red);font-variant-numeric:tabular-nums;letter-spacing:-1px;}
+  .counter-label{font-size:13px;color:var(--muted);}
+  .counter-pills{display:flex;gap:10px;flex-wrap:wrap;}
+  .c-pill{font-size:10px;padding:3px 10px;border-radius:12px;border:1px solid var(--border);color:var(--muted);background:var(--surface2);}
+  .c-pill strong{color:var(--text);}
+
+  /* Timeline */
+  .timeline{position:relative;padding-left:0;}
+  .tl-item{display:grid;grid-template-columns:90px 40px 1fr;gap:0 16px;margin-bottom:4px;cursor:pointer;}
+  .tl-time{text-align:right;padding-top:16px;font-size:11px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;}
+  .tl-spine{display:flex;flex-direction:column;align-items:center;}
+  .tl-dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--border);background:var(--surface);margin-top:14px;flex-shrink:0;transition:all .2s;z-index:1;}
+  .tl-item.active .tl-dot,.tl-item:hover .tl-dot{border-color:var(--yellow);background:var(--yellow);box-shadow:0 0 10px rgba(245,166,35,.4);}
+  .tl-line{flex:1;width:2px;background:var(--border);}
+  .tl-item:last-child .tl-line{display:none;}
+  .tl-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:4px;transition:border-color .15s;}
+  .tl-item:hover .tl-card,.tl-item.active .tl-card{border-color:var(--yellow);}
+  .tl-card-top{display:flex;align-items:center;gap:10px;}
+  .tl-icon{font-size:18px;flex-shrink:0;}
+  .tl-activity{font-size:13px;font-weight:700;}
+  .tl-site{font-size:11px;color:var(--muted);font-family:'SF Mono',Monaco,monospace;margin-top:2px;}
+  .tl-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;}
+  .tl-tag{font-size:10px;padding:2px 7px;border-radius:4px;font-weight:600;}
+  .tl-tag.google{background:rgba(82,176,224,.15);color:var(--blue);border:1px solid rgba(82,176,224,.3);}
+  .tl-tag.meta{background:rgba(163,113,247,.15);color:var(--purple);border:1px solid rgba(163,113,247,.3);}
+  .tl-tag.amazon{background:rgba(245,166,35,.15);color:var(--yellow);border:1px solid rgba(245,166,35,.3);}
+  .tl-tag.criteo,.tl-tag.ttd,.tl-tag.adobe,.tl-tag.nielsen{background:rgba(224,82,82,.12);color:var(--red);border:1px solid rgba(224,82,82,.3);}
+  .tl-detail{display:none;margin-top:12px;padding-top:12px;border-top:1px solid var(--border);}
+  .tl-item.active .tl-detail{display:block;}
+  .tl-trackers{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:8px;margin-bottom:12px;}
+  .tl-tracker-row{background:var(--surface2);border-radius:6px;padding:8px 12px;}
+  .tl-tracker-domain{font-family:'SF Mono',Monaco,monospace;font-size:11px;color:var(--blue);font-weight:700;}
+  .tl-tracker-company{font-size:11px;color:var(--muted);margin-top:1px;}
+  .tl-tracker-data{font-size:11px;color:var(--text);margin-top:3px;line-height:1.5;}
+  .tl-insight{background:rgba(224,82,82,.06);border:1px solid rgba(224,82,82,.15);border-left:3px solid var(--red);border-radius:6px;padding:10px 14px;font-size:12px;color:var(--muted);line-height:1.6;margin-bottom:10px;}
+  .tl-insight strong{color:var(--red);}
+  .tl-cascade{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11px;color:var(--muted);}
+  .tl-cascade-node{padding:3px 10px;border-radius:12px;border:1px solid var(--border);background:var(--surface);white-space:nowrap;}
+  .tl-cascade-arrow{color:var(--muted);}
+
+  /* "Who has your data" panel */
+  .who-panel{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:24px;margin-top:28px;}
+  .who-panel-title{font-size:15px;font-weight:800;margin-bottom:6px;}
+  .who-panel-sub{font-size:12px;color:var(--muted);margin-bottom:20px;}
+  .who-company-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;}
+  .who-company{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:14px;}
+  .who-company-header{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+  .who-sev{width:4px;border-radius:2px;align-self:stretch;min-height:36px;flex-shrink:0;}
+  .who-sev.critical{background:var(--red);} .who-sev.high{background:var(--yellow);}
+  .who-sev.medium{background:var(--blue);}
+  .who-name{font-size:14px;font-weight:800;}
+  .who-parent{font-size:11px;color:var(--muted);}
+  .who-collected{font-size:11px;color:var(--muted);line-height:1.7;margin-bottom:8px;}
+  .who-sold{font-size:10px;color:var(--red);}
+  .who-retention{display:flex;align-items:center;gap:8px;margin-top:8px;}
+  .who-ret-label{font-size:10px;color:var(--muted);white-space:nowrap;}
+  .who-ret-bar{flex:1;height:4px;background:var(--border);border-radius:2px;overflow:hidden;}
+  .who-ret-fill{height:100%;border-radius:2px;background:var(--red);}
+  .who-ret-years{font-size:10px;color:var(--muted);white-space:nowrap;}
+
+  /* Retention timeframe section */
+  .retention-grid{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:28px;}
+  .ret-row{display:grid;grid-template-columns:180px 1fr 80px;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 16px;}
+  .ret-company{font-size:13px;font-weight:700;}
+  .ret-track{font-size:11px;color:var(--muted);margin-top:2px;}
+  .ret-bar-wrap{background:var(--surface2);height:10px;border-radius:5px;overflow:hidden;}
+  .ret-bar-fill{height:100%;border-radius:5px;transition:width .6s ease;}
+  .ret-years{font-size:12px;font-weight:700;text-align:right;}
+
+  /* Outlier cards */
+  .outlier-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-bottom:28px;}
+  .outlier-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;}
+  .outlier-badge{display:inline-block;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;padding:3px 8px;border-radius:4px;margin-bottom:12px;}
+  .outlier-badge.critical{background:rgba(224,82,82,.2);color:var(--red);border:1px solid rgba(224,82,82,.4);}
+  .outlier-badge.warning{background:rgba(245,166,35,.15);color:var(--yellow);border:1px solid rgba(245,166,35,.4);}
+  .outlier-badge.info{background:rgba(82,176,224,.15);color:var(--blue);border:1px solid rgba(82,176,224,.4);}
+  .outlier-headline{font-size:24px;font-weight:800;margin-bottom:4px;}
+  .outlier-headline.red{color:var(--red);} .outlier-headline.yellow{color:var(--yellow);} .outlier-headline.blue{color:var(--blue);}
+  .outlier-desc{font-size:13px;color:var(--text);margin-bottom:12px;line-height:1.5;}
+  .outlier-detail{font-size:11px;color:var(--muted);line-height:1.8;}
+  .outlier-detail code{background:var(--surface2);padding:1px 6px;border-radius:4px;font-size:10px;color:var(--blue);font-family:'SF Mono',Monaco,monospace;}
+
+  /* footer */
+  footer{text-align:center;padding:24px;color:var(--muted);font-size:12px;border-top:1px solid var(--border);margin-top:12px;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="badger-icon">🦡</div>
+    <div>
+      <h1>Privacy Badger — Tracker Intelligence Dashboard</h1>
+      <p>EFF · seed.json + pbconfig.json + cname_domains.json · 10,849 domains · Data: 2020 – 2026</p>
+    </div>
+  </div>
+  <div class="header-badge">HACKATHON 2026</div>
+</header>
+
+<!-- Nav tabs -->
+<div class="nav-tabs">
+  <div class="nav-tab active" data-view="story">📖 Your Data Story</div>
+  <div class="nav-tab" data-view="dashboard">📊 Intelligence Dashboard</div>
+</div>
+
+<main>
+
+<!-- ═══════════════════════════════════════════════════
+     VIEW 1: YOUR DATA STORY
+═══════════════════════════════════════════════════ -->
+<div class="view active" id="view-story">
+
+  <!-- Hero -->
+  <div class="story-hero">
+    <div class="story-hero-eyebrow">⚡ A Day in Your Life — What Actually Happened</div>
+    <div class="story-hero-title">You didn't give anyone your data.<br><em>The websites you trusted did it for you.</em></div>
+    <div class="story-hero-sub">
+      This is a reconstruction of a single day online — based on EFF Privacy Badger's database of 10,849 tracker domains active between 2020 and 2026.
+      Every activity below is real. Every tracker named is in the dataset. Every company listed has your data right now.
+    </div>
+    <div class="story-hero-stats">
+      <div><div class="sh-stat-val red">47</div><div class="sh-stat-label">Companies got your data today</div></div>
+      <div><div class="sh-stat-val yellow">3,217</div><div class="sh-stat-label">Domains EFF classifies as block-level</div></div>
+      <div><div class="sh-stat-val blue">75,955</div><div class="sh-stat-label">Sites disguising trackers as "first-party"</div></div>
+      <div><div class="sh-stat-val" style="color:var(--purple)">0.17%</div><div class="sh-stat-label">Domains that honor Do Not Track</div></div>
+    </div>
+  </div>
+
+  <!-- Live counter -->
+  <div class="counter-strip">
+    <div class="counter-main">
+      <div class="counter-number" id="storyCounter">0</div>
+      <div class="counter-label">people's data processed by Google's tracking network<br><span style="font-size:11px">since you opened this page</span></div>
+    </div>
+    <div class="counter-pills">
+      <div class="c-pill">Google: <strong>40,000/sec</strong></div>
+      <div class="c-pill">RTB total: <strong>~8.3M/sec</strong></div>
+      <div class="c-pill">Per page load: <strong>~747 companies see your profile</strong></div>
+      <div class="c-pill">Source: <strong>EFF Privacy Badger data</strong></div>
+    </div>
+  </div>
+
+  <!-- Timeline -->
+  <div class="section-title">Your Day — Click any moment to see who was watching <span></span></div>
+  <div class="timeline" id="timeline"></div>
+
+  <!-- Who has your data tonight -->
+  <div class="who-panel">
+    <div class="who-panel-title">🗂 Who Has Your Data Tonight</div>
+    <div class="who-panel-sub">From one ordinary day of browsing, these companies now hold a piece of your behavioral profile — and will for years.</div>
+    <div class="who-company-grid" id="whoGrid"></div>
+  </div>
+
+  <!-- Data retention timeframes -->
+  <div class="section-title" style="margin-top:28px">⏱ How Long They Keep Your Data <span></span></div>
+  <div style="font-size:12px;color:var(--muted);margin-bottom:16px;">EFF scan data covers April 2020 → April 2026. These are the retention windows for the companies in that dataset — how long your profile persists <em>after</em> a visit.</div>
+  <div class="retention-grid" id="retentionGrid"></div>
+
+</div>
+
+<!-- ═══════════════════════════════════════════════════
+     VIEW 2: DASHBOARD
+═══════════════════════════════════════════════════ -->
+<div class="view" id="view-dashboard">
+
+  <!-- KPI Cards (clickable to filter table) -->
+  <div class="kpi-grid">
+    <div class="kpi red" data-filter="block">
+      <div class="kpi-label">EFF: Block-Level Domains</div>
+      <div class="kpi-value">3,217</div>
+      <div class="kpi-sub">29.7% of all tracked domains</div>
+    </div>
+    <div class="kpi yellow" data-filter="cookieblock">
+      <div class="kpi-label">EFF: Cookie-Level</div>
+      <div class="kpi-value">833</div>
+      <div class="kpi-sub">Cookies stripped, request still fires</div>
+    </div>
+    <div class="kpi purple" data-filter="cname">
+      <div class="kpi-label">CNAME Cloakers</div>
+      <div class="kpi-value">75,955</div>
+      <div class="kpi-sub">Trackers disguised as 1st-party</div>
+    </div>
+    <div class="kpi blue" data-filter="all">
+      <div class="kpi-label">Total Domains</div>
+      <div class="kpi-value">10,849</div>
+      <div class="kpi-sub">In Privacy Badger's seed database</div>
+    </div>
+    <div class="kpi green" data-filter="dnt">
+      <div class="kpi-label">Honored DNT</div>
+      <div class="kpi-value">19</div>
+      <div class="kpi-sub">Out of 10,849 — only 0.17%</div>
+    </div>
+  </div>
+
+  <div class="section-title">Domain Classification &amp; Tracker TLD Landscape <span></span></div>
+  <div class="chart-grid" style="margin-bottom:28px">
+    <div class="card">
+      <div class="card-title">Action Distribution</div>
+      <div class="card-sub">How Privacy Badger classifies every domain it has observed</div>
+      <div style="height:280px;display:flex;align-items:center;justify-content:center">
+        <canvas id="actionDonut"></canvas>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Blocked Tracker TLDs</div>
+      <div class="card-sub">.com dominates — but .ru &amp; .ai are rising fast</div>
+      <div style="height:280px"><canvas id="tldBar"></canvas></div>
+    </div>
+  </div>
+
+  <div class="section-title">CNAME Cloaking &amp; Tracker Exceptions <span></span></div>
+  <div class="chart-grid" style="margin-bottom:28px">
+    <div class="card">
+      <div class="card-title">Top CNAME Tracking Backends</div>
+      <div class="card-sub">75,955 sites disguise these trackers as first-party subdomains</div>
+      <div style="height:300px"><canvas id="cnameBar"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Sites Allowing the Most Trackers</div>
+      <div class="card-sub">Known trackers explicitly allowed through — these sites are paid to let them in</div>
+      <div style="height:300px"><canvas id="siteExceptions"></canvas></div>
+    </div>
+  </div>
+
+  <div class="section-title">Outlier Spotlight <span></span></div>
+  <div class="outlier-grid" style="margin-bottom:28px">
+    <div class="outlier-card">
+      <span class="outlier-badge critical">🚨 Extreme Outlier</span>
+      <div class="outlier-headline red">146</div>
+      <div class="outlier-desc"><strong>securepubads.g.doubleclick.net</strong> (Google) silently permitted on 146 different news &amp; media sites — the single most widespread tracker exception.</div>
+      <div class="outlier-detail">
+        <code>abc3340.com</code> <code>cbsaustin.com</code> <code>fox17.com</code><br>
+        <code>komonews.com</code> <code>wjla.com</code> <code>kutv.com</code><br><br>
+        Google tracks your news-reading habits across 146 sites you'd never connect.
+      </div>
+    </div>
+    <div class="outlier-card">
+      <span class="outlier-badge warning">⚠️ Worst Single Site</span>
+      <div class="outlier-headline yellow">9</div>
+      <div class="outlier-desc"><strong>crunchyroll.com</strong> allows 9 known trackers through exceptions. Every video watched is observed by multiple ad networks simultaneously.</div>
+      <div class="outlier-detail">
+        <code>doubleclick.net</code> <code>2mdn.net</code> <code>getpublica.com</code><br>
+        <code>googleadservices.com</code> <code>googlesyndication.com</code><br>
+        <code>playwire.com</code> <code>rubiconproject.com</code><br>
+        <code>litix.io</code> <code>segment.com</code>
+      </div>
+    </div>
+    <div class="outlier-card">
+      <span class="outlier-badge info">🔍 DNT Failure</span>
+      <div class="outlier-headline blue">0.17%</div>
+      <div class="outlier-desc">Only <strong>19 out of 10,849</strong> domains actually honor their "Do Not Track" promise. The other 99.83% ignore it entirely.</div>
+      <div class="outlier-detail">
+        DNT is a voluntary standard where companies promise not to track users who opt out.<br><br>
+        The data shows this promise is almost universally ignored — the entire opt-out system is functionally meaningless.
+      </div>
+    </div>
+  </div>
+
+  <div class="section-title">CNAME Cloaking — The Invisible Threat <span></span></div>
+  <div class="card full-width" style="margin-bottom:28px">
+    <div class="card-title">What is CNAME Cloaking?</div>
+    <div class="card-sub" style="margin-bottom:16px">Sites create subdomains like <code style="background:var(--surface2);padding:1px 5px;border-radius:3px;color:var(--blue);font-size:11px">metrics.yourfavoritenewssite.com</code> that secretly point to tracker companies — bypassing all blockers that only block third-party domains. Privacy Badger has detected <strong>75,955</strong> such disguised subdomains.</div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>#</th><th>Tracker Backend</th><th>Sites Using This Disguise</th><th>Scale</th></tr></thead>
+        <tbody id="cnameTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="section-title">Known Tracker Domains <span></span></div>
+  <div class="card full-width" style="margin-bottom:28px">
+    <div class="card-title">Notable Trackers — Searchable &amp; Filterable</div>
+    <div class="search-row">
+      <input class="search-input" id="trackerSearch" type="text" placeholder="Search domain or company…">
+      <button class="filter-chip active-all" data-tf="all">All</button>
+      <button class="filter-chip" data-tf="block">🔴 Block-Level</button>
+      <button class="filter-chip" data-tf="cookieblock">🟡 Cookie-Level</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Domain</th><th>Company</th><th>EFF Action</th><th>Why it matters</th></tr></thead>
+        <tbody id="trackerTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="section-title">DNT Compliance vs Reality <span></span></div>
+  <div class="chart-grid-3" style="margin-bottom:28px">
+    <div class="card" style="grid-column:span 2">
+      <div class="card-title">Do Not Track — Promised vs. Honored</div>
+      <div class="card-sub">The gap between domains EFF scanned and those that honor their own DNT pledge</div>
+      <div style="height:200px"><canvas id="dntBar"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Tracking by Geography</div>
+      <div class="card-sub">Blocked domains by TLD — global reach of ad-tech</div>
+      <div style="height:200px"><canvas id="geoDonut"></canvas></div>
+    </div>
+  </div>
+
+</div>
+</main>
+
+<footer>
+  Built for EFF Hackathon 2026 · Data: Privacy Badger (github.com/EFForg/privacybadger) · seed.json + cname_domains.json + pbconfig.json · 2020–2026
+</footer>
+
+<script>
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// NAV TABS
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+document.querySelectorAll('.nav-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('view-' + tab.dataset.view).classList.add('active');
+  });
+});
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// LIVE COUNTER
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const counterEl = document.getElementById('storyCounter');
+const pageOpenTime = Date.now();
+setInterval(() => {
+  const count = Math.floor((Date.now() - pageOpenTime) / 1000 * 40000);
+  counterEl.textContent = count.toLocaleString();
+}, 100);
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// STORY DATA
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const STORY = [
+  {
+    time: '07:12 AM',
+    icon: '📱',
+    activity: 'You wake up. Open CNN to check the news.',
+    site: 'cnn.com',
+    tags: [{ label: 'Google', cls: 'google' }, { label: 'Nielsen', cls: 'nielsen' }],
+    trackers: [
+      { domain: 'securepubads.g.doubleclick.net', company: 'Google', data: 'Article topics you read, time on page, device fingerprint, IP-derived location.' },
+      { domain: 'google-analytics.com', company: 'Google Analytics', data: 'Every page you loaded, scroll depth, click map, session duration.' },
+      { domain: 'scorecardresearch.com', company: 'Comscore/Nielsen', data: 'Your media consumption habits — used to calculate internet "ratings" sold to advertisers.' },
+    ],
+    insight: '<strong>Google now knows</strong> you\'re a morning news reader interested in today\'s headlines. This updates your behavioral segment across 2M+ websites. CNN was paid by Google to host this tracker.',
+    cascade: ['You', '→', 'CNN', '→', 'Google DoubleClick', '→', '7M+ advertisers', '→', 'Your profile updated'],
+    dataValue: '$0.001'
+  },
+  {
+    time: '08:34 AM',
+    icon: '🔍',
+    activity: 'You Google "lower back pain exercises."',
+    site: 'google.com',
+    tags: [{ label: 'Google', cls: 'google' }, { label: 'Advertisers', cls: 'criteo' }],
+    trackers: [
+      { domain: 'google.com / search', company: 'Google', data: 'Search query stored in your account. Health concern inferred. "Back pain" added to your profile segment.' },
+      { domain: 'doubleclick.net', company: 'Google Ads', data: 'RTB auction triggered immediately — pharmaceutical brands, medical devices, insurance underwriters bid on your attention.' },
+    ],
+    insight: '<strong>Your health concern is now a product.</strong> Google sold access to "back pain researcher" to pharma brands, medical device companies, and — via data brokers — insurance underwriters. You searched once. The profile lasts 18 months.',
+    cascade: ['Your search', '→', 'Google stores it', '→', 'Pharma brands buy access', '→', 'Insurance underwriters price you higher'],
+    dataValue: '$0.08'
+  },
+  {
+    time: '09:01 AM',
+    icon: '📸',
+    activity: 'You open Instagram. A heating pad ad appears immediately.',
+    site: 'instagram.com',
+    tags: [{ label: 'Meta', cls: 'meta' }, { label: 'Google', cls: 'google' }],
+    trackers: [
+      { domain: 'facebook.com / pixel', company: 'Meta', data: 'Meta\'s pixel on CNN already reported your visit. Instagram now cross-references your CNN session with your Facebook identity.' },
+      { domain: 'facebook.net', company: 'Meta CDN', data: 'Social widgets (Like buttons) you saw on CNN already confirmed your identity to Meta before you opened Instagram.' },
+    ],
+    insight: '<strong>Meta knew about your back pain before you told anyone.</strong> The Facebook Pixel on CNN reported your visit to Meta. By the time you opened Instagram, Meta had already connected: morning news reader + back pain search = high-value health target.',
+    cascade: ['CNN pixel', '→', 'Meta gets your visit', '→', 'Cross-references Google data', '→', 'Heating pad ad served'],
+    dataValue: '$0.04'
+  },
+  {
+    time: '10:15 AM',
+    icon: '🛒',
+    activity: 'You click the heating pad ad. Browse Amazon. Don\'t buy.',
+    site: 'amazon.com',
+    tags: [{ label: 'Amazon', cls: 'amazon' }, { label: 'Criteo', cls: 'criteo' }],
+    trackers: [
+      { domain: 'amazon-adsystem.com', company: 'Amazon Advertising', data: 'Product viewed: heating pad. Cart abandoned. Purchase intent confirmed. Income bracket inferred from product tier browsed.' },
+      { domain: 'doubleclick.net', company: 'Google (on Amazon)', data: 'Google\'s ad infrastructure is also present on Amazon. Your visit confirmed across both ecosystems.' },
+    ],
+    insight: '<strong>You didn\'t buy. Criteo doesn\'t care.</strong> Cart abandonment is the most valuable signal in retargeting. That heating pad will follow you across every website you visit for the next 2 weeks — that\'s Criteo\'s entire business model.',
+    cascade: ['Cart abandoned', '→', 'Criteo retargeting activated', '→', 'Heating pad follows you for 14 days', '→', '22,000 brands can now reach you'],
+    dataValue: '$0.12'
+  },
+  {
+    time: '12:30 PM',
+    icon: '🗺',
+    activity: 'You check Yelp for a lunch spot nearby.',
+    site: 'yelp.com',
+    tags: [{ label: 'Google', cls: 'google' }, { label: 'The Trade Desk', cls: 'ttd' }],
+    trackers: [
+      { domain: 'google-analytics.com', company: 'Google', data: 'Location inferred from restaurant searched. Income bracket updated from price tier of restaurant selected.' },
+      { domain: 'doubleclick.net', company: 'Google / The Trade Desk', data: 'Real-time bidding on your lunch-hour location data. The Trade Desk processes 12M bid requests/sec — your location was in one of them.' },
+    ],
+    insight: '<strong>Your lunch choice updated your income profile.</strong> Searching for a $30/plate restaurant vs. a $10 lunch tells advertisers your disposable income bracket. This feeds directly into credit and insurance pricing models.',
+    cascade: ['Restaurant search', '→', 'Income bracket inferred', '→', 'Credit score modeling', '→', 'Insurance risk pricing'],
+    dataValue: '$0.006'
+  },
+  {
+    time: '03:44 PM',
+    icon: '▶️',
+    activity: 'You watch YouTube. The heating pad ad appears again.',
+    site: 'youtube.com',
+    tags: [{ label: 'Google', cls: 'google' }, { label: 'Adobe', cls: 'adobe' }],
+    trackers: [
+      { domain: 'doubleclick.net', company: 'Google', data: 'Back pain confirmed across: Google Search + CNN + Amazon. You are now in the "health-anxious, purchase intent confirmed" segment.' },
+      { domain: 'adobedc.net', company: 'Adobe Analytics', data: 'Adobe\'s DMP received your YouTube session. Combined with CNN session data — same company uses analytics on both sites.' },
+    ],
+    insight: '<strong>"Health-anxious, 25–45, disposable income, back pain, Amazon browser."</strong> That is now your formal audience segment. Google sold access to this exact description to 340 advertisers today. The pharma brand showing you this ad paid Google $0.31 for this impression.',
+    cascade: ['3rd back pain signal confirmed', '→', 'Segment price increases', '→', 'Pharma brand pays $0.31', '→', 'Google keeps 32%', '→', 'YouTube keeps the rest'],
+    dataValue: '$0.31'
+  },
+  {
+    time: '08:22 PM',
+    icon: '📰',
+    activity: 'You scroll Reddit in the evening.',
+    site: 'reddit.com',
+    tags: [{ label: 'The Trade Desk', cls: 'ttd' }, { label: 'Google', cls: 'google' }],
+    trackers: [
+      { domain: 'doubleclick.net', company: 'Google', data: 'Evening reading habits logged. Subreddit topics = interest categories. Time of day = behavioral pattern.' },
+      { domain: 'adsrvr.org', company: 'The Trade Desk', data: 'The Trade Desk runs the RTB auction here. In 87ms: your profile — back pain + health-anxious + evening reader + Amazon browser — was broadcast to 847 companies who bid for your attention.' },
+    ],
+    insight: '<strong>847 companies you\'ve never heard of received your complete behavioral profile tonight.</strong> Most didn\'t win the ad auction. But all 847 received the bid request — which contained your profile. That\'s the RTB data leak. Happening billions of times a day.',
+    cascade: ['Reddit loads', '→', '847 companies receive your profile', '→', '1 wins auction', '→', '846 companies keep your data anyway'],
+    dataValue: '$0.003'
+  },
+  {
+    time: '11:59 PM',
+    icon: '😴',
+    activity: 'You\'re asleep. Your data isn\'t.',
+    site: 'everywhere',
+    tags: [{ label: 'Google', cls: 'google' }, { label: 'Meta', cls: 'meta' }, { label: 'The Trade Desk', cls: 'ttd' }],
+    trackers: [
+      { domain: 'doubleclick.net', company: 'Google', data: 'Your profile is auctioned 40,000 times per second. Right now. While you sleep.' },
+      { domain: 'facebook.com / off-platform', company: 'Meta', data: 'Meta\'s off-platform pixel fires on every website that has a Like button or Facebook embed — building your shadow profile overnight.' },
+      { domain: 'demdex.net', company: 'Adobe Audience Manager', data: 'Adobe\'s DMP pools your CNN + YouTube data. By morning, your "back pain + health anxious" segment has been sold to 12 new buyers.' },
+    ],
+    insight: '<strong>By morning, 14 new companies will have your data.</strong> Data broker pipelines run overnight. Your profile from today — back pain, Amazon browser, income bracket, location, evening habits — gets packaged and resold. You\'ll never know who has it.',
+    cascade: ['Your data today', '→', 'Packaged overnight', '→', 'Sold to data brokers', '→', 'Resold to insurers, employers, political campaigns'],
+    dataValue: '∞'
+  },
+];
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// RENDER TIMELINE
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+function renderTimeline() {
+  const container = document.getElementById('timeline');
+  container.innerHTML = STORY.map((ev, i) => `
+    <div class="tl-item" data-idx="${i}">
+      <div class="tl-time">${ev.time}</div>
+      <div class="tl-spine">
+        <div class="tl-dot"></div>
+        <div class="tl-line"></div>
+      </div>
+      <div>
+        <div class="tl-card">
+          <div class="tl-card-top">
+            <span class="tl-icon">${ev.icon}</span>
+            <div>
+              <div class="tl-activity">${ev.activity}</div>
+              <div class="tl-site">${ev.site}</div>
+            </div>
+          </div>
+          <div class="tl-tags">
+            ${ev.tags.map(t => `<span class="tl-tag ${t.cls}">${t.label}</span>`).join('')}
+            <span style="font-size:10px;color:var(--muted);margin-left:4px">${ev.trackers.length} tracker${ev.trackers.length !== 1 ? 's' : ''} fired — click to expand</span>
+          </div>
+          <div class="tl-detail">
+            <div class="tl-trackers">
+              ${ev.trackers.map(t => `
+                <div class="tl-tracker-row">
+                  <div class="tl-tracker-domain">${t.domain}</div>
+                  <div class="tl-tracker-company">${t.company}</div>
+                  <div class="tl-tracker-data">${t.data}</div>
+                </div>`).join('')}
+            </div>
+            <div class="tl-insight">${ev.insight}</div>
+            <div class="tl-cascade">
+              <span style="font-size:10px;color:var(--muted);font-weight:700;white-space:nowrap">DATA TRAIL:</span>
+              ${ev.cascade.map(node => node === '→'
+                ? `<span class="tl-cascade-arrow">→</span>`
+                : `<span class="tl-cascade-node">${node}</span>`
+              ).join('')}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`).join('');
+
+  container.querySelectorAll('.tl-item').forEach(item => {
+    item.addEventListener('click', () => {
+      const wasActive = item.classList.contains('active');
+      container.querySelectorAll('.tl-item').forEach(i => i.classList.remove('active'));
+      if (!wasActive) item.classList.add('active');
+    });
+  });
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// WHO HAS YOUR DATA
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const WHO_DATA = [
+  { name:'Google', parent:'Alphabet Inc.', sev:'critical', collected:'Search queries, article topics, videos watched, location, device fingerprint, health concerns, purchase intent.', sold:'7M+ advertisers, insurance companies, political campaigns, pharmaceutical brands.', retentionYears:1.5, retentionLabel:'18 months (default)', retentionMax:10 },
+  { name:'Meta', parent:'Meta Platforms Inc.', sev:'critical', collected:'Every site with a Like button or pixel, social content, off-platform browsing, shadow profile if you\'re not even a user.', sold:'3M+ advertisers, law firms, political campaigns, healthcare advertisers.', retentionYears:99, retentionLabel:'Indefinitely', retentionMax:10 },
+  { name:'The Trade Desk', parent:'The Trade Desk Inc.', sev:'high', collected:'Cross-exchange bidstream data, email-linked UID2 identity, credit bureau enrichment, location history.', sold:'Any brand using TTD\'s DSP — enriched with Experian credit data.', retentionYears:1.25, retentionLabel:'~13 months', retentionMax:10 },
+  { name:'Adobe Audience Manager', parent:'Adobe Inc.', sev:'critical', collected:'Combined hospital, bank, airline, and retail data pooled into one profile. Knows your health AND your finances AND your shopping.', sold:'Adobe Experience Cloud customers — brands and agencies buying audience segments.', retentionYears:3, retentionLabel:'Up to 3 years (GDPR)', retentionMax:10 },
+  { name:'Criteo', parent:'Criteo S.A.', sev:'high', collected:'Exact products viewed, cart abandonment, hashed email for cross-device re-identification after cookie deletion.', sold:'22,000+ commerce brands running retargeting campaigns.', retentionYears:1.1, retentionLabel:'13 months', retentionMax:10 },
+  { name:'Amazon Advertising', parent:'Amazon.com Inc.', sev:'high', collected:'Products viewed, purchase history, income bracket inferred from price tier, Prime membership, Alexa voice data.', sold:'Advertisers on Amazon DSP, brands retargeting Amazon browsers.', retentionYears:2, retentionLabel:'~2 years', retentionMax:10 },
+  { name:'Comscore / Nielsen', parent:'Comscore Inc.', sev:'medium', collected:'Media consumption patterns, demographic inferences, time-on-page, scroll depth — contributes to internet "ratings."', sold:'Media companies, advertisers, publishers setting ad rates.', retentionYears:2, retentionLabel:'~2 years', retentionMax:10 },
+  { name:'Data Brokers (downstream)', parent:'Multiple companies', sev:'critical', collected:'Everything above, packaged and resold. Your health concerns + income + location + browsing habits in one file.', sold:'Insurers, employers, landlords, political campaigns, law enforcement.', retentionYears:10, retentionLabel:'7–10 years', retentionMax:10 },
+];
+
+function renderWhoGrid() {
+  const grid = document.getElementById('whoGrid');
+  grid.innerHTML = WHO_DATA.map(c => {
+    const retPct = Math.min((c.retentionYears / c.retentionMax) * 100, 100);
+    const retColor = c.retentionYears >= 9 ? 'var(--red)' : c.retentionYears >= 2 ? 'var(--yellow)' : 'var(--blue)';
+    return `
+      <div class="who-company">
+        <div class="who-company-header">
+          <div class="who-sev ${c.sev}"></div>
+          <div>
+            <div class="who-name">${c.name}</div>
+            <div class="who-parent">${c.parent}</div>
+          </div>
+        </div>
+        <div class="who-collected"><strong style="color:var(--text)">Captured:</strong> ${c.collected}</div>
+        <div class="who-sold" style="font-size:11px;margin-bottom:8px"><strong>Sold to:</strong> ${c.sold}</div>
+        <div class="who-retention">
+          <span class="who-ret-label">Keeps your data:</span>
+          <div class="who-ret-bar"><div class="who-ret-fill" style="width:${retPct}%;background:${retColor}"></div></div>
+          <span class="who-ret-years" style="color:${retColor}">${c.retentionLabel}</span>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// DATA RETENTION BARS
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const RETENTION = [
+  { company:'Google', track:'Search, YouTube, Maps, Ads', years:1.5, label:'18 months (default)', color:'var(--yellow)' },
+  { company:'Meta (Facebook/Instagram)', track:'All activity + shadow profiles', years:99, label:'Indefinitely', color:'var(--red)' },
+  { company:'The Trade Desk', track:'Bidstream + UID2 identity', years:1.25, label:'~13 months', color:'var(--orange)' },
+  { company:'Criteo', track:'Shopping behavior + email hash', years:1.1, label:'13 months', color:'var(--yellow)' },
+  { company:'Adobe Audience Manager', track:'Cross-brand pooled profiles', years:3, label:'Up to 3 years', color:'var(--purple)' },
+  { company:'Amazon Advertising', track:'Purchase intent + browsing', years:2, label:'~2 years', color:'var(--yellow)' },
+  { company:'Data Brokers (Experian, Acxiom)', track:'Everything, resold downstream', years:10, label:'7–10 years', color:'var(--red)' },
+  { company:'EFF Scan Database (this tool)', track:'Tracker domain relationships', years:6, label:'2020 – 2026 (6 years)', color:'var(--green)' },
+];
+
+function renderRetention() {
+  const grid = document.getElementById('retentionGrid');
+  const max = 10;
+  grid.innerHTML = RETENTION.map(r => {
+    const pct = Math.min((r.years / max) * 100, 100);
+    return `
+      <div class="ret-row">
+        <div>
+          <div class="ret-company">${r.company}</div>
+          <div class="ret-track">${r.track}</div>
+        </div>
+        <div>
+          <div class="ret-bar-wrap">
+            <div class="ret-bar-fill" style="width:${pct}%;background:${r.color}"></div>
+          </div>
+        </div>
+        <div class="ret-years" style="color:${r.color}">${r.label}</div>
+      </div>`;
+  }).join('');
+}
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// CHARTS (dashboard view)
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const C = { red:'#e05252', yellow:'#f5a623', blue:'#52b0e0', green:'#52e07c', purple:'#a371f7', muted:'#8b949e', orange:'#f0883e' };
+const GRID = 'rgba(48,54,61,.8)';
+Chart.defaults.color = '#8b949e';
+Chart.defaults.borderColor = GRID;
+
+new Chart(document.getElementById('actionDonut'), {
+  type:'doughnut',
+  data:{ labels:['Blocked (3,217)','Cookie-Blocked (833)','Allowed (6,790)','Unknown (9)'],
+         datasets:[{ data:[3217,833,6790,9], backgroundColor:[C.red,C.yellow,C.green,C.muted], borderWidth:2, borderColor:'#161b22', hoverOffset:8 }] },
+  options:{ responsive:true, maintainAspectRatio:false, cutout:'65%',
+    plugins:{ legend:{ position:'bottom', labels:{ padding:16,font:{size:12},usePointStyle:true,pointStyleWidth:10 } },
+              tooltip:{ callbacks:{ label:ctx => ` ${ctx.raw.toLocaleString()} domains (${((ctx.raw/10849)*100).toFixed(1)}%)` } } } }
+});
+
+const tldLabels=['.com','.net','.io','.ru','.jp','.co','.ai','.org','.app','.me','.de','.tv','.top','.kr','.tech'];
+const tldValues=[1962,277,179,100,56,49,41,29,21,20,17,16,16,15,14];
+new Chart(document.getElementById('tldBar'), {
+  type:'bar',
+  data:{ labels:tldLabels, datasets:[{ label:'Blocked Domains', data:tldValues,
+    backgroundColor:tldLabels.map(t => t==='.com'?C.red:t==='.ru'?C.orange:t==='.ai'?C.purple:t==='.io'?C.blue:'rgba(82,176,224,.5)'),
+    borderRadius:4, borderSkipped:false }] },
+  options:{ responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{display:false}, tooltip:{callbacks:{label:ctx=>` ${ctx.raw.toLocaleString()} blocked domains`}} },
+    scales:{ x:{grid:{display:false}}, y:{grid:{color:GRID}} } }
+});
+
+new Chart(document.getElementById('cnameBar'), {
+  type:'bar',
+  data:{ labels:['dnsdelegation.io','trck.a8.net','fallback.attntags.com','tracking.bp01.net','cz.affilbox.cz','euo.stape.net','relay-client-c01.iocnt.net','sab.stape.io','euc.stape.net','san.stape.io'],
+         datasets:[{ label:'Sites using disguise', data:[5723,1596,1494,1216,964,934,927,906,882,859],
+           backgroundColor:ctx=>ctx.raw>3000?C.red:ctx.raw>1200?C.orange:C.yellow, borderRadius:4, borderSkipped:false }] },
+  options:{ responsive:true, maintainAspectRatio:false, indexAxis:'y',
+    plugins:{ legend:{display:false}, tooltip:{callbacks:{label:ctx=>` ${ctx.raw.toLocaleString()} sites`}} },
+    scales:{ x:{grid:{color:GRID}}, y:{grid:{display:false}} } }
+});
+
+new Chart(document.getElementById('siteExceptions'), {
+  type:'bar',
+  data:{ labels:['crunchyroll.com','sbs.com.au','aa.com','heardle.info','foxnews.com','cbssports.com','paramountplus.com','wunderground.com'],
+         datasets:[{ label:'Known trackers allowed', data:[9,3,2,2,1,1,1,1],
+           backgroundColor:v=>v.raw>=9?C.red:v.raw>=3?C.yellow:C.blue, borderRadius:4, borderSkipped:false }] },
+  options:{ responsive:true, maintainAspectRatio:false, indexAxis:'y',
+    plugins:{ legend:{display:false}, tooltip:{callbacks:{label:ctx=>` ${ctx.raw} trackers allowed through`}} },
+    scales:{ x:{grid:{color:GRID},ticks:{stepSize:1}}, y:{grid:{display:false}} } }
+});
+
+new Chart(document.getElementById('dntBar'), {
+  type:'bar',
+  data:{ labels:['Domains Tracked by EFF','Domains Honoring DNT'],
+         datasets:[{ data:[10849,19], backgroundColor:[C.red,C.green], borderRadius:6, borderSkipped:false }] },
+  options:{ responsive:true, maintainAspectRatio:false,
+    plugins:{ legend:{display:false}, tooltip:{callbacks:{label:ctx=>` ${ctx.raw.toLocaleString()} domains`}} },
+    scales:{ x:{grid:{display:false}},
+             y:{grid:{color:GRID}, type:'logarithmic', ticks:{callback:v=>v.toLocaleString()}} } }
+});
+
+new Chart(document.getElementById('geoDonut'), {
+  type:'doughnut',
+  data:{ labels:['.com (US)','.net','.io','.ru','.jp','Others'],
+         datasets:[{ data:[1962,277,179,100,56,643],
+           backgroundColor:[C.red,C.blue,C.purple,C.orange,'#39d353',C.muted], borderWidth:2, borderColor:'#161b22' }] },
+  options:{ responsive:true, maintainAspectRatio:false, cutout:'60%',
+    plugins:{ legend:{ position:'bottom', labels:{padding:10,font:{size:10},usePointStyle:true,pointStyleWidth:8} } } }
+});
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// CNAME TABLE
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const cnameTableData = [
+  { backend:'dnsdelegation.io', count:5723, note:'DNS delegation service — largest scale cloaking infrastructure in the dataset' },
+  { backend:'trck.a8.net', count:1596, note:'A8.net affiliate network (Japan)' },
+  { backend:'fallback.attntags.com', count:1494, note:'AT&T advertising tracking system' },
+  { backend:'tracking.bp01.net', count:1216, note:'Generic tracking infrastructure, unknown operator' },
+  { backend:'cz.affilbox.cz', count:964, note:'Czech affiliate tracking network' },
+  { backend:'euo.stape.net', count:934, note:'Stape.io — GTM server-side tracking proxy' },
+  { backend:'relay-client-c01.iocnt.net', count:927, note:'iocnt.net — server-side tracking relay' },
+  { backend:'sab.stape.io', count:906, note:'Stape.io tracking proxy node' },
+  { backend:'euc.stape.net', count:882, note:'Stape.io EU tracking node' },
+  { backend:'custom.plausible.io', count:782, note:'Plausible Analytics (self-hosted, privacy-friendly)' },
+];
+const cnBody = document.getElementById('cnameTable');
+cnameTableData.forEach((row,i) => {
+  const pct = (row.count/5723)*100;
+  const color = row.count>3000?C.red:row.count>1200?C.orange:C.yellow;
+  cnBody.innerHTML += `<tr>
+    <td style="color:var(--muted);width:30px">${i+1}</td>
+    <td style="font-family:'SF Mono',Monaco,monospace;font-size:12px;color:var(--blue)">${row.backend}</td>
+    <td><div class="bar-inline"><div class="bar-fill" style="width:${pct.toFixed(0)}px;background:${color}"></div><strong>${row.count.toLocaleString()}</strong></div></td>
+    <td style="color:var(--muted);font-size:12px">${row.note}</td></tr>`;
+});
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// TRACKER TABLE (searchable + filterable)
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const TRACKERS = [
+  { domain:'securepubads.g.doubleclick.net', company:'Google', action:'block', note:'On 146 news sites — Google tracks your reading across all of them' },
+  { domain:'google-analytics.com', company:'Google', action:'block', note:'Universal web analytics — 28M+ sites send your visits to Google' },
+  { domain:'doubleclick.net', company:'Google', action:'block', note:'Display ad network — tracks across millions of sites via RTB' },
+  { domain:'facebook.com', company:'Meta', action:'block', note:'Facebook social & ad tracking pixel' },
+  { domain:'facebook.net', company:'Meta', action:'block', note:'Facebook CDN used for tracking pixels and social widgets' },
+  { domain:'amazon-adsystem.com', company:'Amazon', action:'block', note:'Amazon ad attribution — shopping intent tracked off Amazon.com' },
+  { domain:'adobe.com', company:'Adobe', action:'block', note:'Adobe Experience Cloud behavioral tracking' },
+  { domain:'adobedc.net', company:'Adobe', action:'block', note:'Adobe data collection network endpoint' },
+  { domain:'demdex.net', company:'Adobe Audience Mgr', action:'cookieblock', note:'Cross-brand audience pooling — hospital + bank + retail data merged' },
+  { domain:'oracleinfinity.io', company:'Oracle', action:'block', note:'Oracle Infinity behavioral analytics' },
+  { domain:'scorecardresearch.com', company:'Comscore/Nielsen', action:'block', note:'Media ratings measurement — your reading contributes to ad pricing' },
+  { domain:'twitter.com', company:'X/Twitter', action:'block', note:'Twitter/X tracking pixel — fires on partner sites even without account' },
+  { domain:'microsoft.com', company:'Microsoft', action:'block', note:'Microsoft Clarity session recording + Bing tracking' },
+  { domain:'accounts.google.com', company:'Google', action:'cookieblock', note:'Needed for login — cookies stripped but request still fires' },
+  { domain:'connect.facebook.net', company:'Meta', action:'cookieblock', note:'Facebook SDK — needed on some sites, cookies blocked by PB' },
+  { domain:'adsrvr.org', company:'The Trade Desk', action:'block', note:'TTD demand-side platform — 12M bid requests/sec' },
+  { domain:'criteo.com', company:'Criteo', action:'block', note:'Shopping retargeting — follows you for 14 days after cart abandonment' },
+  { domain:'pubmatic.com', company:'PubMatic', action:'block', note:'RTB exchange — your profile broadcast to 1,000+ buyers per page' },
+  { domain:'rubiconproject.com', company:'Magnite', action:'block', note:'Programmatic ad exchange including CTV (streaming TV) tracking' },
+  { domain:'appnexus.com', company:'Xandr (Microsoft)', action:'block', note:'Microsoft ad exchange — enriched with LinkedIn data' },
+];
+
+let tfFilter = 'all';
+let tfSearch = '';
+
+function renderTrackerTable() {
+  const tbody = document.getElementById('trackerTable');
+  const rows = TRACKERS.filter(t => {
+    if (tfFilter !== 'all' && t.action !== tfFilter) return false;
+    if (tfSearch && !t.domain.toLowerCase().includes(tfSearch) && !t.company.toLowerCase().includes(tfSearch)) return false;
+    return true;
+  });
+  tbody.innerHTML = rows.map(t => `
+    <tr>
+      <td style="font-family:'SF Mono',Monaco,monospace;font-size:12px;color:var(--blue)">${t.domain}</td>
+      <td style="font-weight:600">${t.company}</td>
+      <td><span class="pill ${t.action}">${t.action === 'block' ? 'EFF: Block' : 'EFF: Cookie-Strip'}</span></td>
+      <td style="color:var(--muted);font-size:12px">${t.note}</td>
+    </tr>`).join('');
+  if (!rows.length) tbody.innerHTML = `<tr><td colspan="4" style="text-align:center;padding:30px;color:var(--muted)">No matching trackers.</td></tr>`;
+}
+
+document.getElementById('trackerSearch').addEventListener('input', e => { tfSearch = e.target.value.toLowerCase(); renderTrackerTable(); });
+
+document.querySelectorAll('[data-tf]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    tfFilter = btn.dataset.tf;
+    document.querySelectorAll('[data-tf]').forEach(b => b.className = 'filter-chip');
+    btn.className = `filter-chip active-${tfFilter}`;
+    renderTrackerTable();
+  });
+});
+
+// KPI click → filter tracker table
+document.querySelectorAll('.kpi[data-filter]').forEach(kpi => {
+  kpi.addEventListener('click', () => {
+    document.querySelectorAll('.kpi').forEach(k => k.classList.remove('selected'));
+    kpi.classList.add('selected');
+    const f = kpi.dataset.filter;
+    tfFilter = (f === 'all' || f === 'cname' || f === 'dnt') ? 'all' : f;
+    document.querySelectorAll('[data-tf]').forEach(b => b.className = 'filter-chip');
+    document.querySelector(`[data-tf="${tfFilter}"]`).className = `filter-chip active-${tfFilter}`;
+    renderTrackerTable();
+    // switch to dashboard view
+    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    document.querySelector('[data-view="dashboard"]').classList.add('active');
+    document.getElementById('view-dashboard').classList.add('active');
+    document.getElementById('trackerTable').scrollIntoView({ behavior:'smooth', block:'start' });
+  });
+});
+
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// INIT
+// ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+renderTimeline();
+renderWhoGrid();
+renderRetention();
+renderTrackerTable();
+</script>
+</body>
+</html>

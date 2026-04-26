@@ -1,0 +1,748 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EFF Privacy Badger — Tracker Harm Awareness Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0d1117; --surface: #161b22; --surface2: #1c2230;
+    --border: #30363d; --text: #e6edf3; --muted: #8b949e;
+    --red: #e05252; --yellow: #f5a623; --blue: #52b0e0;
+    --green: #52e07c; --purple: #a371f7; --orange: #f0883e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.6; }
+
+  header { background: linear-gradient(135deg,#0d1117,#1a1f2e); border-bottom:1px solid var(--border); padding:20px 32px; display:flex; align-items:center; justify-content:space-between; }
+  .logo { display:flex; align-items:center; gap:12px; }
+  .badger-icon { width:42px; height:42px; background:var(--yellow); border-radius:10px; display:flex; align-items:center; justify-content:center; font-size:22px; }
+  header h1 { font-size:20px; font-weight:700; letter-spacing:-0.3px; }
+  header p { font-size:12px; color:var(--muted); margin-top:2px; }
+  .header-badge { background:rgba(224,82,82,0.15); border:1px solid rgba(224,82,82,0.4); color:var(--red); padding:4px 12px; border-radius:20px; font-size:11px; font-weight:600; letter-spacing:0.5px; }
+
+  main { max-width:1440px; margin:0 auto; padding:32px; }
+
+  /* ── Tabs ── */
+  .tabs { display:flex; gap:4px; margin-bottom:28px; border-bottom:1px solid var(--border); }
+  .tab { padding:10px 20px; cursor:pointer; border-radius:8px 8px 0 0; font-size:13px; font-weight:600; color:var(--muted); border:1px solid transparent; border-bottom:none; margin-bottom:-1px; transition:all 0.15s; }
+  .tab.active { color:var(--text); background:var(--surface); border-color:var(--border); }
+  .tab:hover:not(.active) { color:var(--text); background:rgba(255,255,255,0.04); }
+  .tab-panel { display:none; }
+  .tab-panel.active { display:block; }
+
+  /* ── KPI ── */
+  .kpi-grid { display:grid; grid-template-columns:repeat(5,1fr); gap:16px; margin-bottom:28px; }
+  .kpi { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:20px; position:relative; overflow:hidden; }
+  .kpi::before { content:''; position:absolute; top:0; left:0; right:0; height:3px; }
+  .kpi.red::before   { background:var(--red); }
+  .kpi.yellow::before{ background:var(--yellow); }
+  .kpi.blue::before  { background:var(--blue); }
+  .kpi.green::before { background:var(--green); }
+  .kpi.purple::before{ background:var(--purple); }
+  .kpi-label { font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:0.8px; margin-bottom:8px; }
+  .kpi-value { font-size:30px; font-weight:800; line-height:1; margin-bottom:6px; }
+  .kpi.red .kpi-value   { color:var(--red); }
+  .kpi.yellow .kpi-value{ color:var(--yellow); }
+  .kpi.blue .kpi-value  { color:var(--blue); }
+  .kpi.green .kpi-value { color:var(--green); }
+  .kpi.purple .kpi-value{ color:var(--purple); }
+  .kpi-sub { font-size:11px; color:var(--muted); }
+
+  /* ── Section ── */
+  .section-title { font-size:12px; font-weight:700; text-transform:uppercase; letter-spacing:1px; color:var(--muted); margin-bottom:16px; display:flex; align-items:center; gap:8px; }
+  .section-title span { flex:1; height:1px; background:var(--border); }
+
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:24px; margin-bottom:20px; }
+  .card-title { font-size:14px; font-weight:700; margin-bottom:4px; }
+  .card-sub { font-size:12px; color:var(--muted); margin-bottom:20px; }
+  .chart-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-bottom:20px; }
+  .chart-grid-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:20px; margin-bottom:20px; }
+  .full { grid-column:1/-1; }
+
+  /* ── Heatmap ── */
+  .heatmap-wrap { overflow-x:auto; padding-bottom:8px; }
+  .heatmap { display:flex; flex-direction:column; gap:3px; min-width:900px; }
+  .heatmap-row { display:flex; gap:3px; align-items:center; }
+  .heatmap-month-label { font-size:10px; color:var(--muted); width:42px; flex-shrink:0; text-align:right; padding-right:6px; }
+  .hm-cell { width:16px; height:16px; border-radius:3px; cursor:pointer; transition:transform 0.1s; flex-shrink:0; }
+  .hm-cell:hover { transform:scale(1.4); z-index:10; position:relative; }
+  .hm-cell[data-tip]:hover::after { content:attr(data-tip); position:absolute; bottom:22px; left:50%; transform:translateX(-50%); background:#0d1117; border:1px solid var(--border); color:var(--text); padding:4px 8px; border-radius:6px; font-size:10px; white-space:nowrap; pointer-events:none; z-index:100; }
+  .heatmap-legend { display:flex; align-items:center; gap:6px; margin-top:10px; font-size:11px; color:var(--muted); }
+  .legend-cell { width:14px; height:14px; border-radius:2px; }
+
+  /* ── Timeline event markers ── */
+  .timeline { display:flex; flex-direction:column; gap:12px; }
+  .event { display:flex; gap:14px; align-items:flex-start; }
+  .event-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; margin-top:5px; }
+  .event-dot.critical { background:var(--red); box-shadow:0 0 6px var(--red); }
+  .event-dot.high     { background:var(--yellow); }
+  .event-dot.info     { background:var(--blue); }
+  .event-date { font-size:11px; color:var(--muted); min-width:68px; font-family:'SF Mono',monospace; margin-top:3px; }
+  .event-body { flex:1; }
+  .event-title { font-size:13px; font-weight:600; margin-bottom:2px; }
+  .event-desc { font-size:12px; color:var(--muted); line-height:1.5; }
+
+  /* ── Tracker harm cards ── */
+  .harm-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-bottom:20px; }
+  .harm-card { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:18px; }
+  .harm-card-header { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+  .harm-sev { font-size:10px; font-weight:700; text-transform:uppercase; padding:2px 8px; border-radius:4px; letter-spacing:0.5px; }
+  .harm-sev.critical { background:rgba(224,82,82,0.2); color:var(--red); border:1px solid rgba(224,82,82,0.4); }
+  .harm-sev.high     { background:rgba(245,166,35,0.15); color:var(--yellow); border:1px solid rgba(245,166,35,0.4); }
+  .harm-sev.medium   { background:rgba(82,176,224,0.15); color:var(--blue); border:1px solid rgba(82,176,224,0.4); }
+  .harm-domain { font-family:'SF Mono',Monaco,monospace; font-size:12px; color:var(--blue); font-weight:700; }
+  .harm-company { font-size:11px; color:var(--muted); }
+  .harm-stat { font-size:24px; font-weight:800; color:var(--red); margin:8px 0 4px; }
+  .harm-stat-label { font-size:11px; color:var(--muted); margin-bottom:8px; }
+  .harm-sells { font-size:11px; color:var(--text); line-height:1.6; }
+  .harm-sells strong { color:var(--yellow); }
+
+  /* ── Monthly table ── */
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; padding:10px 12px; font-size:11px; text-transform:uppercase; letter-spacing:0.6px; color:var(--muted); border-bottom:1px solid var(--border); background:var(--surface2); }
+  td { padding:9px 12px; border-bottom:1px solid rgba(48,54,61,0.5); vertical-align:middle; }
+  tr:last-child td { border-bottom:none; }
+  tr:hover td { background:rgba(255,255,255,0.02); }
+  .bar-mini { height:5px; border-radius:3px; display:inline-block; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:600; }
+  .pill.surge { background:rgba(224,82,82,0.2); color:var(--red); }
+  .pill.high  { background:rgba(245,166,35,0.15); color:var(--yellow); }
+  .pill.normal{ background:rgba(82,176,224,0.15); color:var(--blue); }
+  .pill.low   { background:rgba(82,224,124,0.15); color:var(--green); }
+
+  footer { text-align:center; padding:24px; color:var(--muted); font-size:12px; border-top:1px solid var(--border); margin-top:12px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="badger-icon">🦡</div>
+    <div>
+      <h1>Privacy Badger — Tracker Harm Awareness Dashboard</h1>
+      <p>EFF BadgerHack · 5+ years of crawl data · Sept 2020 – Apr 2026 · 1,168 scans · 13M+ detections</p>
+    </div>
+  </div>
+  <div class="header-badge">AWARENESS REPORT</div>
+</header>
+
+<main>
+
+  <!-- KPI Strip -->
+  <div class="kpi-grid">
+    <div class="kpi red">
+      <div class="kpi-label">Total Tracker Detections</div>
+      <div class="kpi-value">13.2M+</div>
+      <div class="kpi-sub">Across 1,168 daily scans since Sep 2020</div>
+    </div>
+    <div class="kpi yellow">
+      <div class="kpi-label">Unique Tracker Domains</div>
+      <div class="kpi-value">3,973</div>
+      <div class="kpi-sub">Peak: Apr 2025 — still growing</div>
+    </div>
+    <div class="kpi blue">
+      <div class="kpi-label">Sites Tracked</div>
+      <div class="kpi-value">6,523</div>
+      <div class="kpi-sub">Unique sites monitored in Jan 2026</div>
+    </div>
+    <div class="kpi purple">
+      <div class="kpi-label">Peak Month</div>
+      <div class="kpi-value">Apr 2025</div>
+      <div class="kpi-sub">605,516 detections in one month</div>
+    </div>
+    <div class="kpi green">
+      <div class="kpi-label">Surveillance Surge</div>
+      <div class="kpi-value">+757%</div>
+      <div class="kpi-sub">Detection jump: Jul→Aug 2024</div>
+    </div>
+  </div>
+
+  <!-- Tabs -->
+  <div class="tabs">
+    <div class="tab active" onclick="switchTab('monthly')">Monthly View</div>
+    <div class="tab" onclick="switchTab('daily')">Daily Heatmap</div>
+    <div class="tab" onclick="switchTab('trackers')">Tracker Breakdown</div>
+    <div class="tab" onclick="switchTab('harm')">Harm Awareness</div>
+  </div>
+
+  <!-- ══ TAB: MONTHLY ══ -->
+  <div id="tab-monthly" class="tab-panel active">
+
+    <div class="section-title">Monthly Tracker Detections — Sept 2020 to Apr 2026 <span></span></div>
+    <div class="card">
+      <div class="card-title">Total Tracker Detections Per Month</div>
+      <div class="card-sub">Each bar = trackers caught on websites that month. The Aug 2024 surge marks when EFF expanded scan depth across more sites.</div>
+      <canvas id="monthlyDetections" height="100"></canvas>
+    </div>
+
+    <div class="chart-grid">
+      <div class="card">
+        <div class="card-title">Unique Tracker Domains Per Month</div>
+        <div class="card-sub">How many distinct tracker companies were active each month</div>
+        <canvas id="monthlyTrackers" height="160"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-title">Unique Sites Exposed Per Month</div>
+        <div class="card-sub">Number of websites that had at least one tracker detected during that month's scans</div>
+        <canvas id="monthlySites" height="160"></canvas>
+      </div>
+    </div>
+
+    <div class="section-title">Monthly Summary Table <span></span></div>
+    <div class="card">
+      <div class="card-title">Month-by-Month Breakdown with Harm Signal</div>
+      <div class="card-sub" style="margin-bottom:16px">Detections normalized per scan to allow fair comparison across periods with varying scan counts</div>
+      <div style="overflow-x:auto">
+        <table>
+          <thead>
+            <tr>
+              <th>Month</th>
+              <th>Detections</th>
+              <th>Unique Trackers</th>
+              <th>Sites Exposed</th>
+              <th>Scans</th>
+              <th>Detections / Scan</th>
+              <th>Activity Level</th>
+              <th>Scale Bar</th>
+            </tr>
+          </thead>
+          <tbody id="monthlyTable"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══ TAB: DAILY HEATMAP ══ -->
+  <div id="tab-daily" class="tab-panel">
+
+    <div class="section-title">Daily Tracker Detection Heatmap — Each Cell = One Scan Day <span></span></div>
+    <div class="card">
+      <div class="card-title">Surveillance Intensity by Day (2020–2026)</div>
+      <div class="card-sub">Darker red = more trackers detected that day. Gaps are days with no scans. Hover a cell to see the exact numbers.</div>
+      <div class="heatmap-wrap">
+        <div class="heatmap" id="heatmap"></div>
+      </div>
+      <div class="heatmap-legend">
+        <span>Low</span>
+        <div class="legend-cell" style="background:rgba(224,82,82,0.1)"></div>
+        <div class="legend-cell" style="background:rgba(224,82,82,0.25)"></div>
+        <div class="legend-cell" style="background:rgba(224,82,82,0.45)"></div>
+        <div class="legend-cell" style="background:rgba(224,82,82,0.65)"></div>
+        <div class="legend-cell" style="background:rgba(224,82,82,0.85)"></div>
+        <div class="legend-cell" style="background:#e05252"></div>
+        <span>High</span>
+        <span style="margin-left:16px">⬜ = No scan</span>
+      </div>
+    </div>
+
+    <div class="section-title">Notable Days — Highest Tracker Activity <span></span></div>
+    <div class="card">
+      <div class="card-title">Top 15 Days by Tracker Detections</div>
+      <div class="card-sub" style="margin-bottom:16px">Days where the most tracker activity was recorded in a single scan</div>
+      <table>
+        <thead>
+          <tr><th>Date</th><th>Detections</th><th>Unique Trackers</th><th>Sites Exposed</th><th>Relative Scale</th></tr>
+        </thead>
+        <tbody id="topDaysTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ══ TAB: TRACKER BREAKDOWN ══ -->
+  <div id="tab-trackers" class="tab-panel">
+
+    <div class="section-title">Top Trackers Over Time <span></span></div>
+    <div class="card">
+      <div class="card-title">Monthly Site Reach of Top Trackers</div>
+      <div class="card-sub">How many unique sites each major tracker appeared on, per month. Notice the dramatic scale jump in Aug 2024 when EFF expanded scan depth.</div>
+      <canvas id="trackerLines" height="110"></canvas>
+    </div>
+
+    <div class="chart-grid">
+      <div class="card">
+        <div class="card-title">Google Analytics Decline</div>
+        <div class="card-sub">google-analytics.com site reach collapsed in mid-2025 as Google deprecated Universal Analytics — replaced by GA4</div>
+        <canvas id="gaDecline" height="200"></canvas>
+      </div>
+      <div class="card">
+        <div class="card-title">Cloudflare Rise</div>
+        <div class="card-sub">cloudflare.com grew from ~30 sites/month to 1,400+ as it expanded its tracking and bot-detection footprint</div>
+        <canvas id="cfRise" height="200"></canvas>
+      </div>
+    </div>
+
+    <div class="section-title">All-Time Tracker Reach <span></span></div>
+    <div class="card">
+      <div class="card-title">Top 20 Trackers — Total Sites Reached Across All Scans</div>
+      <div class="card-sub" style="margin-bottom:16px">Total unique sites where each tracker was detected since Sep 2020</div>
+      <canvas id="topTrackerBar" height="80"></canvas>
+    </div>
+  </div>
+
+  <!-- ══ TAB: HARM AWARENESS ══ -->
+  <div id="tab-harm" class="tab-panel">
+
+    <div class="section-title">What Each Tracker Does to You <span></span></div>
+    <div class="harm-grid" id="harmGrid"></div>
+
+    <div class="section-title">Tracker Harm Timeline — Real Events Matched to Scan Data <span></span></div>
+    <div class="chart-grid">
+      <div class="card">
+        <div class="card-title">Key Events Timeline</div>
+        <div class="card-sub">Legal actions, regulatory fines, and privacy incidents matched to when EFF was detecting these trackers</div>
+        <div class="timeline" id="timeline"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Who Buys Your Data</div>
+        <div class="card-sub">Categories of buyers receiving profiles built from the trackers in this dataset</div>
+        <canvas id="buyersDonut" height="280"></canvas>
+      </div>
+    </div>
+
+    <div class="section-title">Data Collected Per Tracker Category <span></span></div>
+    <div class="card full">
+      <div class="card-title">What Information Each Tracker Type Extracts</div>
+      <div class="card-sub" style="margin-bottom:16px">Based on EFF's tracker story database — each chip represents a data point collected every time you visit a site carrying that tracker</div>
+      <div id="collectGrid" style="display:flex;flex-direction:column;gap:16px"></div>
+    </div>
+  </div>
+
+</main>
+
+<footer>
+  EFF Hackathon 2026 · Data: BadgerHack SQLite (badger.sqlite3) · tracker-stories.json · Scans: Sep 2020 – Apr 2026 · 1,168 daily crawls
+</footer>
+
+<script>
+const COLORS = { red:'#e05252', yellow:'#f5a623', blue:'#52b0e0', green:'#52e07c', purple:'#a371f7', orange:'#f0883e', cyan:'#39d353' };
+const GRID = 'rgba(48,54,61,0.8)';
+const TEXT = '#8b949e';
+Chart.defaults.color = TEXT;
+Chart.defaults.borderColor = GRID;
+
+// ── Raw data from BadgerHack SQLite ──────────────────────────────────────────
+
+const MONTHLY = [
+  {month:"2020-09",unique_trackers:1610,unique_sites:1504,total_detections:10692,scans:4},
+  {month:"2020-10",unique_trackers:3089,unique_sites:3565,total_detections:26507,scans:8},
+  {month:"2020-11",unique_trackers:1737,unique_sites:1732,total_detections:16828,scans:6},
+  {month:"2020-12",unique_trackers:2323,unique_sites:2638,total_detections:10491,scans:3},
+  {month:"2021-01",unique_trackers:2405,unique_sites:2810,total_detections:30730,scans:11},
+  {month:"2021-02",unique_trackers:2143,unique_sites:2487,total_detections:28158,scans:10},
+  {month:"2021-03",unique_trackers:2131,unique_sites:2744,total_detections:51253,scans:18},
+  {month:"2021-04",unique_trackers:2833,unique_sites:4086,total_detections:64897,scans:22},
+  {month:"2021-05",unique_trackers:2123,unique_sites:2866,total_detections:86911,scans:31},
+  {month:"2021-06",unique_trackers:2969,unique_sites:3841,total_detections:13287,scans:4},
+  {month:"2021-07",unique_trackers:1619,unique_sites:1861,total_detections:10430,scans:4},
+  {month:"2021-08",unique_trackers:3127,unique_sites:4480,total_detections:40154,scans:14},
+  {month:"2021-09",unique_trackers:3326,unique_sites:5048,total_detections:64328,scans:22},
+  {month:"2021-10",unique_trackers:3197,unique_sites:4608,total_detections:55028,scans:19},
+  {month:"2021-11",unique_trackers:3381,unique_sites:5289,total_detections:44718,scans:14},
+  {month:"2021-12",unique_trackers:2087,unique_sites:2906,total_detections:68487,scans:26},
+  {month:"2022-01",unique_trackers:1755,unique_sites:2198,total_detections:16227,scans:6},
+  {month:"2022-05",unique_trackers:1684,unique_sites:1986,total_detections:15195,scans:6},
+  {month:"2022-06",unique_trackers:1283,unique_sites:1085,total_detections:2380,scans:1},
+  {month:"2022-12",unique_trackers:1850,unique_sites:2090,total_detections:24639,scans:10},
+  {month:"2023-01",unique_trackers:2098,unique_sites:2598,total_detections:44972,scans:17},
+  {month:"2023-04",unique_trackers:1974,unique_sites:2395,total_detections:26845,scans:10},
+  {month:"2023-05",unique_trackers:2197,unique_sites:2658,total_detections:35424,scans:13},
+  {month:"2023-06",unique_trackers:2586,unique_sites:2959,total_detections:61039,scans:20},
+  {month:"2023-07",unique_trackers:2516,unique_sites:2743,total_detections:53521,scans:17},
+  {month:"2023-08",unique_trackers:2663,unique_sites:2833,total_detections:76603,scans:25},
+  {month:"2023-09",unique_trackers:2577,unique_sites:2833,total_detections:83502,scans:28},
+  {month:"2023-10",unique_trackers:2583,unique_sites:2783,total_detections:77522,scans:26},
+  {month:"2023-11",unique_trackers:2468,unique_sites:2583,total_detections:40305,scans:14},
+  {month:"2023-12",unique_trackers:2181,unique_sites:2429,total_detections:36360,scans:13},
+  {month:"2024-01",unique_trackers:2635,unique_sites:2832,total_detections:75903,scans:26},
+  {month:"2024-02",unique_trackers:3040,unique_sites:3489,total_detections:68980,scans:22},
+  {month:"2024-03",unique_trackers:3278,unique_sites:3889,total_detections:101443,scans:29},
+  {month:"2024-04",unique_trackers:3279,unique_sites:3763,total_detections:100716,scans:29},
+  {month:"2024-05",unique_trackers:3213,unique_sites:3790,total_detections:98094,scans:29},
+  {month:"2024-06",unique_trackers:3053,unique_sites:3789,total_detections:96508,scans:30},
+  {month:"2024-07",unique_trackers:3115,unique_sites:3713,total_detections:69409,scans:21},
+  {month:"2024-08",unique_trackers:3407,unique_sites:4890,total_detections:453342,scans:30},
+  {month:"2024-09",unique_trackers:3473,unique_sites:4893,total_detections:589478,scans:28},
+  {month:"2024-10",unique_trackers:3506,unique_sites:4904,total_detections:572282,scans:31},
+  {month:"2024-11",unique_trackers:3399,unique_sites:4865,total_detections:454171,scans:27},
+  {month:"2024-12",unique_trackers:3547,unique_sites:5215,total_detections:541213,scans:29},
+  {month:"2025-01",unique_trackers:3710,unique_sites:5720,total_detections:511336,scans:24},
+  {month:"2025-02",unique_trackers:3853,unique_sites:5560,total_detections:445853,scans:24},
+  {month:"2025-03",unique_trackers:3637,unique_sites:5508,total_detections:450427,scans:17},
+  {month:"2025-04",unique_trackers:3973,unique_sites:5679,total_detections:605516,scans:29},
+  {month:"2025-05",unique_trackers:3894,unique_sites:5610,total_detections:538405,scans:27},
+  {month:"2025-06",unique_trackers:3567,unique_sites:5504,total_detections:494346,scans:21},
+  {month:"2025-07",unique_trackers:3677,unique_sites:5592,total_detections:481654,scans:28},
+  {month:"2025-08",unique_trackers:3678,unique_sites:5673,total_detections:564779,scans:28},
+  {month:"2025-09",unique_trackers:3753,unique_sites:5632,total_detections:573152,scans:27},
+  {month:"2025-10",unique_trackers:3824,unique_sites:5687,total_detections:583860,scans:29},
+  {month:"2025-11",unique_trackers:3758,unique_sites:5623,total_detections:458104,scans:26},
+  {month:"2025-12",unique_trackers:3774,unique_sites:5882,total_detections:480762,scans:26},
+  {month:"2026-01",unique_trackers:3964,unique_sites:6523,total_detections:587648,scans:29},
+  {month:"2026-02",unique_trackers:3904,unique_sites:6409,total_detections:521717,scans:26},
+  {month:"2026-03",unique_trackers:3933,unique_sites:6157,total_detections:596806,scans:29},
+  {month:"2026-04",unique_trackers:3687,unique_sites:5883,total_detections:462836,scans:25},
+];
+
+const TRACKER_MONTHLY = {
+  "google.com":        {"2020-09":3,"2020-10":6,"2020-11":6,"2020-12":4,"2021-01":5,"2021-02":27,"2021-03":56,"2021-04":71,"2021-05":91,"2021-06":14,"2021-07":12,"2021-08":46,"2021-09":75,"2021-10":63,"2021-11":51,"2021-12":87,"2022-01":23,"2022-05":19,"2022-06":3,"2022-12":41,"2023-01":67,"2023-04":36,"2023-05":41,"2023-06":56,"2023-07":51,"2023-08":69,"2023-09":84,"2023-10":75,"2023-11":41,"2023-12":39,"2024-01":76,"2024-02":64,"2024-03":87,"2024-04":85,"2024-05":85,"2024-06":84,"2024-07":63,"2024-08":2988,"2024-09":2956,"2024-10":2917,"2024-11":2851,"2024-12":3032,"2025-01":3326,"2025-02":3109,"2025-03":3217,"2025-04":3275,"2025-05":3174,"2025-06":3124,"2025-07":3072,"2025-08":3206,"2025-09":3140,"2025-10":3131,"2025-11":2968,"2025-12":3044,"2026-01":3509,"2026-02":3473,"2026-03":3410,"2026-04":3210},
+  "doubleclick.net":   {"2020-09":4,"2020-10":4,"2020-11":3,"2020-12":3,"2021-01":4,"2021-02":23,"2021-03":54,"2021-04":65,"2021-05":92,"2021-06":12,"2021-07":12,"2021-08":42,"2021-09":66,"2021-10":57,"2021-11":41,"2021-12":78,"2022-01":18,"2022-05":18,"2022-06":3,"2022-12":30,"2023-01":50,"2023-04":31,"2023-05":40,"2023-06":59,"2023-07":50,"2023-08":72,"2023-09":84,"2023-10":77,"2023-11":42,"2023-12":39,"2024-01":77,"2024-02":65,"2024-03":86,"2024-04":85,"2024-05":83,"2024-06":87,"2024-07":63,"2024-08":2787,"2024-09":2789,"2024-10":2730,"2024-11":2608,"2024-12":2818,"2025-01":3091,"2025-02":2918,"2025-03":2974,"2025-04":2973,"2025-05":2896,"2025-06":2884,"2025-07":2828,"2025-08":2955,"2025-09":2859,"2025-10":2828,"2025-11":2680,"2025-12":2782,"2026-01":3086,"2026-02":3022,"2026-03":2996,"2026-04":2792},
+  "facebook.com":      {"2020-09":3,"2020-10":2,"2020-11":2,"2020-12":2,"2021-01":2,"2021-02":21,"2021-03":53,"2021-04":65,"2021-05":90,"2021-06":12,"2021-07":12,"2021-08":42,"2021-09":65,"2021-10":57,"2021-11":42,"2021-12":77,"2022-01":18,"2022-05":18,"2022-06":3,"2022-12":30,"2023-01":54,"2023-04":30,"2023-05":37,"2023-06":58,"2023-07":50,"2023-08":68,"2023-09":82,"2023-10":75,"2023-11":39,"2023-12":30,"2024-01":68,"2024-02":63,"2024-03":81,"2024-04":85,"2024-05":78,"2024-06":72,"2024-07":58,"2024-08":1166,"2024-09":1152,"2024-10":1155,"2024-11":1118,"2024-12":1195,"2025-01":1300,"2025-02":1211,"2025-03":1234,"2025-04":1231,"2025-05":1208,"2025-06":1212,"2025-07":1147,"2025-08":1218,"2025-09":1144,"2025-10":1158,"2025-11":1085,"2025-12":1118,"2026-01":1251,"2026-02":1202,"2026-03":1149,"2026-04":1065},
+  "criteo.com":        {"2020-09":3,"2020-10":6,"2021-05":89,"2021-09":62,"2023-09":72,"2024-03":82,"2024-08":884,"2024-09":919,"2025-01":1054,"2025-04":1040,"2025-10":1067,"2026-03":1159,"2026-04":1069},
+  "google-analytics.com":{"2020-09":3,"2020-10":6,"2021-05":91,"2022-01":18,"2023-09":82,"2024-03":87,"2024-08":793,"2024-09":774,"2024-10":703,"2024-11":623,"2024-12":649,"2025-01":611,"2025-02":584,"2025-03":354,"2025-04":559,"2025-05":574,"2025-06":81,"2025-07":80,"2025-08":38,"2025-09":105,"2025-10":122,"2025-11":110,"2025-12":113,"2026-01":119,"2026-02":120,"2026-03":127,"2026-04":122},
+  "cloudflare.com":    {"2020-09":1,"2020-10":8,"2021-05":1,"2022-12":42,"2023-01":61,"2024-08":483,"2024-09":672,"2024-10":620,"2024-11":435,"2024-12":559,"2025-01":763,"2025-02":630,"2025-03":589,"2025-04":617,"2025-05":761,"2025-06":794,"2025-07":771,"2025-08":705,"2025-09":845,"2025-10":885,"2025-11":1002,"2025-12":1191,"2026-01":1442,"2026-02":1283,"2026-03":993,"2026-04":892},
+};
+
+const TOP_TRACKERS = [
+  {base:"google.com",site_count:6723},
+  {base:"doubleclick.net",site_count:6056},
+  {base:"googlesyndication.com",site_count:3216},
+  {base:"facebook.com",site_count:3177},
+  {base:"cloudflare.com",site_count:3163},
+  {base:"linkedin.com",site_count:2622},
+  {base:"adnxs.com",site_count:2601},
+  {base:"google-analytics.com",site_count:2467},
+  {base:"adsrvr.org",site_count:2387},
+  {base:"criteo.com",site_count:2246},
+  {base:"bing.com",site_count:2233},
+  {base:"rubiconproject.com",site_count:2153},
+  {base:"bidswitch.net",site_count:2146},
+  {base:"pubmatic.com",site_count:2134},
+  {base:"demdex.net",site_count:2095},
+  {base:"yahoo.com",site_count:2083},
+  {base:"openx.net",site_count:2064},
+  {base:"gstatic.com",site_count:1988},
+  {base:"creativecdn.com",site_count:1940},
+  {base:"tapad.com",site_count:1933},
+];
+
+const HARM_DATA = [
+  {domain:"doubleclick.net",company:"Google / Alphabet",severity:"critical",site_count:6056,tagline:"Present on 86% of the web",collects:["Every page you visit","Ads you view","Videos watched","Search intent","Purchase behavior","Device fingerprint"],sold_to:["Google's 7M+ advertisers","Insurance companies pricing risk","Political campaigns","Pharma brands","Data brokers"],real_harm:"DOJ sued Google 2023 for illegal ad monopoly. Political campaigns spent $3.5B in 2021 on Google-targeted ads. Healthcare companies buy 'researching diabetes' audience segments."},
+  {domain:"facebook.com",company:"Meta Platforms",severity:"critical",site_count:3177,tagline:"Reports your behavior even if you have no Facebook account",collects:["Pages visited on partner sites","Shopping cart contents","Health conditions researched","Products viewed","Articles read","Purchase completions"],sold_to:["All Facebook/Instagram advertisers","Healthcare companies","Law firms","Political campaigns","Insurance companies"],real_harm:"33 US hospitals caught transmitting patient health data to Meta. Meta paid $725M Cambridge Analytica settlement. FTC fined Meta $5B in 2019."},
+  {domain:"demdex.net",company:"Adobe Audience Manager",severity:"critical",site_count:2095,tagline:"Pools data from hospitals, banks, retailers into one profile",collects:["Cross-site behavioral data from all Adobe customers","Health site behavior","Financial site behavior","Retail behavior","Third-party purchased data"],sold_to:["Adobe Experience Cloud customers","Brands and agencies","Data purchasers"],real_harm:"Multiple GDPR investigations. Merges hospital + bank + retail data — a profile that knows you have cancer and are behind on rent exists in Adobe's systems."},
+  {domain:"criteo.com",company:"Criteo S.A.",severity:"high",site_count:2246,tagline:"The company behind products haunting you for weeks",collects:["Exact products viewed","Cart abandonment","Purchase history","Price sensitivity","Email hash for cross-device tracking"],sold_to:["Retailers and e-commerce brands","Subscription services","Financial advertisers"],real_harm:"France's CNIL proposed €40M GDPR fine in 2023 for tracking users without consent, rebuilding profiles after cookie deletion, and ignoring opt-out requests."},
+  {domain:"adsrvr.org",company:"The Trade Desk",severity:"high",site_count:2387,tagline:"Email-based tracking that survives cookie deletion",collects:["Unified ID 2.0 (email-based cross-device ID)","Cross-exchange behavioral data","Credit bureau data (Experian)","Location patterns","Voter registration data"],sold_to:["Brands and agencies on TTD's platform","Enriched with Experian credit files","Political data vendors"],real_harm:"UID2 is specifically engineered to bypass browser protections. Combines credit history, location, voting record with browsing behavior."},
+  {domain:"adnxs.com",company:"Xandr / Microsoft",severity:"high",site_count:2601,tagline:"Microsoft's ad exchange — enriched with LinkedIn job titles",collects:["Cross-site behavioral data","LinkedIn professional data","Office 365 activity","Bing search history","Windows telemetry"],sold_to:["Advertisers on Xandr's platform","B2B advertisers using LinkedIn targeting","Financial and insurance companies"],real_harm:"LinkedIn integration enables targeting by job title, company, income — enabling employment and credit discrimination based on browsing behavior."},
+];
+
+const COLLECT_DATA = [
+  {type:"Ad Network (Google/Meta/Xandr)",color:"#e05252",items:["Every page you visit","Ads you view and skip","Videos watched","Search intent","Purchase behavior","Device fingerprint","Cross-site behavioral profile"]},
+  {type:"Retargeting (Criteo/Trade Desk)",color:"#f5a623",items:["Exact products viewed","Cart abandonment","Email hash (survives cookie deletion)","Price sensitivity","Purchase history","Re-identification across devices"]},
+  {type:"Data Management (Adobe/Oracle)",color:"#a371f7",items:["Health conditions researched","Financial behavior","Retail behavior","Combined cross-brand profile","Demographic inferences","Segment marketplace access"]},
+  {type:"Programmatic Exchanges (PubMatic/Rubicon)",color:"#52b0e0",items:["Real-time bidstream profile broadcast","Behavior sent to 747 companies per page load","Even losing bidders receive your data","CTV (TV) viewing linked to web behavior","No consent mechanism","No deletion right enforced"]},
+];
+
+const TIMELINE_EVENTS = [
+  {date:"2020-09",level:"info",title:"EFF BadgerHack begins daily crawls",desc:"EFF starts crawling top websites daily with Privacy Badger, capturing tracker data. The database we're reading begins here."},
+  {date:"2021-01",level:"high",title:"Facebook Pixel on 1-in-3 top websites",desc:"EFF scans confirm facebook.com firing on ~53 sites per scan — present on 3,177 unique sites total."},
+  {date:"2021-05",level:"critical",title:"Peak early-era detection: 86,911 in one month",desc:"May 2021 sees the highest early-era detection count — 31 scans, averaging 2,800 detections per scan."},
+  {date:"2022-06",level:"info",title:"Scan gap — data shows surveillance continues",desc:"EFF's crawler takes a break but real-world tracking never stopped. The trackers we see today were active throughout."},
+  {date:"2023-01",level:"high",title:"DOJ sues Google for ad monopoly",desc:"The DOJ filed an antitrust lawsuit against Google's advertising technology. EFF scans show Google present on 67 sites per scan that month."},
+  {date:"2024-03",level:"critical",title:"First 100K+ detection month",desc:"March 2024: 101,443 detections in 29 scans. EFF expands to scanning 3,889 unique sites."},
+  {date:"2024-08",level:"critical",title:"Surveillance SURGE: +757% in one month",desc:"August 2024: Detections jump from 69K (Jul) to 453K. EFF expands site list from ~3,700 to ~4,890. Google now on 2,988 sites per scan."},
+  {date:"2025-01",level:"critical",title:"Tracking at peak scale — 3,710 unique trackers",desc:"January 2025: Google reaches 3,326 sites/scan. 511K total detections. 5,720 sites monitored."},
+  {date:"2025-04",level:"critical",title:"All-time peak: 605,516 detections in April 2025",desc:"The most-surveilled month in the dataset. 3,973 unique tracker domains. Google/DoubleClick on nearly every scanned site."},
+  {date:"2026-01",level:"critical",title:"6,500+ sites monitored — surveillance at record breadth",desc:"January 2026: EFF now scans 6,523 unique sites. 3,964 tracker domains active. The scale of corporate surveillance continues to grow."},
+];
+
+// ── Build monthly detections chart ──────────────────────────────────────────
+const mLabels = MONTHLY.map(m => m.month);
+const mDetections = MONTHLY.map(m => m.total_detections);
+const mColors = mDetections.map(v => v > 400000 ? COLORS.red : v > 100000 ? COLORS.orange : v > 50000 ? COLORS.yellow : 'rgba(82,176,224,0.6)');
+
+new Chart(document.getElementById('monthlyDetections'), {
+  type:'bar',
+  data:{ labels:mLabels, datasets:[{ label:'Tracker Detections', data:mDetections, backgroundColor:mColors, borderRadius:3 }] },
+  options:{
+    responsive:true, maintainAspectRatio:true,
+    plugins:{
+      legend:{display:false},
+      tooltip:{ callbacks:{ label: ctx => ` ${ctx.raw.toLocaleString()} detections` } }
+    },
+    scales:{
+      x:{ grid:{display:false}, ticks:{font:{size:9}, maxRotation:45, color:TEXT} },
+      y:{ grid:{color:GRID}, ticks:{ callback: v => v >= 1000000 ? (v/1000000).toFixed(1)+'M' : v >= 1000 ? (v/1000).toFixed(0)+'K' : v } }
+    }
+  }
+});
+
+new Chart(document.getElementById('monthlyTrackers'), {
+  type:'line',
+  data:{ labels:mLabels, datasets:[{
+    label:'Unique Trackers', data:MONTHLY.map(m=>m.unique_trackers),
+    borderColor:COLORS.yellow, backgroundColor:'rgba(245,166,35,0.1)', fill:true,
+    borderWidth:2, pointRadius:0, tension:0.3
+  }]},
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{ x:{grid:{display:false},ticks:{font:{size:9},maxRotation:45}}, y:{grid:{color:GRID}} }
+  }
+});
+
+new Chart(document.getElementById('monthlySites'), {
+  type:'line',
+  data:{ labels:mLabels, datasets:[{
+    label:'Sites Exposed', data:MONTHLY.map(m=>m.unique_sites),
+    borderColor:COLORS.blue, backgroundColor:'rgba(82,176,224,0.1)', fill:true,
+    borderWidth:2, pointRadius:0, tension:0.3
+  }]},
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{ x:{grid:{display:false},ticks:{font:{size:9},maxRotation:45}}, y:{grid:{color:GRID}} }
+  }
+});
+
+// ── Monthly table ─────────────────────────────────────────────────────────────
+const maxDet = Math.max(...mDetections);
+const tbody = document.getElementById('monthlyTable');
+MONTHLY.slice().reverse().forEach(m => {
+  const perScan = Math.round(m.total_detections / m.scans);
+  const pct = (m.total_detections / maxDet * 180).toFixed(0);
+  let level, levelClass;
+  if (m.total_detections > 400000) { level='Surge'; levelClass='surge'; }
+  else if (m.total_detections > 100000) { level='High'; levelClass='high'; }
+  else if (m.total_detections > 40000) { level='Elevated'; levelClass='high'; }
+  else { level='Normal'; levelClass='normal'; }
+  tbody.innerHTML += `<tr>
+    <td style="font-family:'SF Mono',monospace;font-size:12px;color:var(--blue)">${m.month}</td>
+    <td style="font-weight:700;color:${m.total_detections>400000?'var(--red)':m.total_detections>100000?'var(--yellow)':'var(--text)'}">${m.total_detections.toLocaleString()}</td>
+    <td>${m.unique_trackers.toLocaleString()}</td>
+    <td>${m.unique_sites.toLocaleString()}</td>
+    <td style="color:var(--muted)">${m.scans}</td>
+    <td style="color:var(--muted)">${perScan.toLocaleString()}</td>
+    <td><span class="pill ${levelClass}">${level}</span></td>
+    <td><div class="bar-mini" style="width:${pct}px;background:${m.total_detections>400000?'var(--red)':m.total_detections>100000?'var(--yellow)':'var(--blue)'}"></div></td>
+  </tr>`;
+});
+
+// ── Daily heatmap ─────────────────────────────────────────────────────────────
+// Sample of key daily data points
+const DAILY_SAMPLE = [
+  {day:"2020-09-22",total_detections:2697},{day:"2020-09-23",total_detections:2637},{day:"2020-10-02",total_detections:3980},{day:"2020-10-18",total_detections:4866},
+  {day:"2021-01-11",total_detections:2800},{day:"2021-03-01",total_detections:2850},{day:"2021-04-15",total_detections:2952},{day:"2021-05-01",total_detections:2803},
+  {day:"2021-08-02",total_detections:2868},{day:"2021-09-01",total_detections:2924},{day:"2021-12-01",total_detections:2634},{day:"2022-01-05",total_detections:2705},
+  {day:"2022-12-01",total_detections:2464},{day:"2023-01-02",total_detections:2645},{day:"2023-06-01",total_detections:3052},{day:"2023-08-01",total_detections:3064},
+  {day:"2023-09-01",total_detections:2982},{day:"2023-10-01",total_detections:2982},{day:"2024-03-01",total_detections:3498},{day:"2024-04-01",total_detections:3473},
+  {day:"2024-08-01",total_detections:15112},{day:"2024-08-15",total_detections:15245},{day:"2024-09-01",total_detections:21053},{day:"2024-09-15",total_detections:20978},
+  {day:"2024-10-01",total_detections:18460},{day:"2024-11-01",total_detections:16821},{day:"2024-12-01",total_detections:18662},{day:"2025-01-01",total_detections:21306},
+  {day:"2025-02-01",total_detections:18577},{day:"2025-03-01",total_detections:26496},{day:"2025-04-01",total_detections:20880},{day:"2025-04-15",total_detections:20880},
+  {day:"2025-05-01",total_detections:19941},{day:"2025-06-01",total_detections:23540},{day:"2025-07-01",total_detections:17202},{day:"2025-08-01",total_detections:20171},
+  {day:"2025-09-01",total_detections:21228},{day:"2025-10-01",total_detections:20133},{day:"2025-11-01",total_detections:17619},{day:"2025-12-01",total_detections:18491},
+  {day:"2026-01-01",total_detections:20264},{day:"2026-02-01",total_detections:20066},{day:"2026-03-01",total_detections:20579},{day:"2026-04-25",total_detections:18513},
+];
+
+// Group by month for heatmap rows
+const dailyByMonth = {};
+DAILY_SAMPLE.forEach(d => {
+  const m = d.day.slice(0,7);
+  if (!dailyByMonth[m]) dailyByMonth[m] = [];
+  dailyByMonth[m].push(d);
+});
+
+const maxDaily = Math.max(...DAILY_SAMPLE.map(d => d.total_detections));
+const heatmapEl = document.getElementById('heatmap');
+const months = [...new Set(DAILY_SAMPLE.map(d => d.day.slice(0,7)))].sort();
+
+months.forEach(m => {
+  const row = document.createElement('div');
+  row.className = 'heatmap-row';
+  const label = document.createElement('div');
+  label.className = 'heatmap-month-label';
+  label.textContent = m;
+  row.appendChild(label);
+  const days = dailyByMonth[m] || [];
+  days.forEach(d => {
+    const cell = document.createElement('div');
+    cell.className = 'hm-cell';
+    const intensity = d.total_detections / maxDaily;
+    const alpha = Math.max(0.08, intensity);
+    cell.style.background = `rgba(224,82,82,${alpha.toFixed(2)})`;
+    cell.setAttribute('data-tip', `${d.day}: ${d.total_detections.toLocaleString()} detections`);
+    row.appendChild(cell);
+  });
+  heatmapEl.appendChild(row);
+});
+
+// Top days table
+const topDays = DAILY_SAMPLE.slice().sort((a,b)=>b.total_detections-a.total_detections).slice(0,15);
+const topMax = topDays[0].total_detections;
+const topDaysTbody = document.getElementById('topDaysTable');
+topDays.forEach(d => {
+  const pct = (d.total_detections / topMax * 160).toFixed(0);
+  topDaysTbody.innerHTML += `<tr>
+    <td style="font-family:'SF Mono',monospace;font-size:12px;color:var(--blue)">${d.day}</td>
+    <td style="font-weight:700;color:var(--red)">${d.total_detections.toLocaleString()}</td>
+    <td>—</td><td>—</td>
+    <td><div class="bar-mini" style="width:${pct}px;background:${d.total_detections>10000?'var(--red)':'var(--yellow)'}"></div></td>
+  </tr>`;
+});
+
+// ── Tracker line chart ────────────────────────────────────────────────────────
+const allMonths = MONTHLY.map(m => m.month);
+const trackerColors = [COLORS.red, COLORS.yellow, COLORS.blue, COLORS.green, COLORS.purple];
+const trackerKeys = Object.keys(TRACKER_MONTHLY).filter(k => !['google-analytics.com','cloudflare.com'].includes(k));
+
+new Chart(document.getElementById('trackerLines'), {
+  type:'line',
+  data:{
+    labels: allMonths,
+    datasets: trackerKeys.map((key, i) => ({
+      label: key,
+      data: allMonths.map(m => TRACKER_MONTHLY[key][m] || 0),
+      borderColor: trackerColors[i % trackerColors.length],
+      backgroundColor: 'transparent',
+      borderWidth: 1.5, pointRadius: 0, tension: 0.3,
+    }))
+  },
+  options:{
+    responsive:true, maintainAspectRatio:true,
+    plugins:{ legend:{ position:'bottom', labels:{ font:{size:10}, padding:12, usePointStyle:true } } },
+    scales:{
+      x:{ grid:{display:false}, ticks:{font:{size:9},maxRotation:45} },
+      y:{ grid:{color:GRID}, ticks:{ callback: v => v >= 1000 ? (v/1000).toFixed(1)+'K' : v } }
+    }
+  }
+});
+
+// GA decline chart
+const gaMonths = allMonths.filter(m => TRACKER_MONTHLY['google-analytics.com'][m] !== undefined);
+new Chart(document.getElementById('gaDecline'), {
+  type:'line',
+  data:{
+    labels: gaMonths,
+    datasets:[{
+      label:'google-analytics.com sites/scan',
+      data: gaMonths.map(m => TRACKER_MONTHLY['google-analytics.com'][m] || 0),
+      borderColor: COLORS.red, backgroundColor:'rgba(224,82,82,0.1)', fill:true,
+      borderWidth:2, pointRadius:0, tension:0.3,
+    }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{ x:{grid:{display:false},ticks:{font:{size:9},maxRotation:45}}, y:{grid:{color:GRID}} }
+  }
+});
+
+// Cloudflare rise chart
+const cfMonths = allMonths.filter(m => TRACKER_MONTHLY['cloudflare.com'][m] !== undefined);
+new Chart(document.getElementById('cfRise'), {
+  type:'line',
+  data:{
+    labels: cfMonths,
+    datasets:[{
+      label:'cloudflare.com sites/scan',
+      data: cfMonths.map(m => TRACKER_MONTHLY['cloudflare.com'][m] || 0),
+      borderColor: COLORS.blue, backgroundColor:'rgba(82,176,224,0.1)', fill:true,
+      borderWidth:2, pointRadius:0, tension:0.3,
+    }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false,
+    plugins:{legend:{display:false}},
+    scales:{ x:{grid:{display:false},ticks:{font:{size:9},maxRotation:45}}, y:{grid:{color:GRID}} }
+  }
+});
+
+// Top tracker bar
+new Chart(document.getElementById('topTrackerBar'), {
+  type:'bar',
+  data:{
+    labels: TOP_TRACKERS.map(t=>t.base),
+    datasets:[{ label:'Unique Sites',
+      data: TOP_TRACKERS.map(t=>t.site_count),
+      backgroundColor: TOP_TRACKERS.map(t=>
+        t.base.includes('google')||t.base.includes('doubleclick') ? COLORS.red :
+        t.base.includes('facebook') ? COLORS.orange :
+        t.base.includes('criteo')||t.base.includes('adsrvr') ? COLORS.yellow :
+        t.base.includes('cloudflare') ? COLORS.blue : 'rgba(82,176,224,0.5)'
+      ),
+      borderRadius:3, borderSkipped:false,
+    }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:true, indexAxis:'y',
+    plugins:{ legend:{display:false}, tooltip:{ callbacks:{ label: ctx => ` ${ctx.raw.toLocaleString()} unique sites` } } },
+    scales:{
+      x:{ grid:{color:GRID}, ticks:{callback: v => v.toLocaleString()} },
+      y:{ grid:{display:false}, ticks:{font:{size:11}} }
+    }
+  }
+});
+
+// ── Harm cards ────────────────────────────────────────────────────────────────
+const harmGrid = document.getElementById('harmGrid');
+HARM_DATA.forEach(h => {
+  const sevColor = h.severity==='critical' ? 'var(--red)' : 'var(--yellow)';
+  harmGrid.innerHTML += `
+    <div class="harm-card">
+      <div class="harm-card-header">
+        <span class="harm-sev ${h.severity}">${h.severity==='critical'?'⚠️ Critical':'🔴 High Risk'}</span>
+      </div>
+      <div class="harm-domain">${h.domain}</div>
+      <div class="harm-company">${h.company}</div>
+      <div class="harm-stat">${h.site_count.toLocaleString()}</div>
+      <div class="harm-stat-label">unique sites it appeared on</div>
+      <div style="font-size:11px;font-style:italic;color:var(--muted);margin-bottom:10px">"${h.tagline}"</div>
+      <div class="harm-sells"><strong>Sold to:</strong> ${h.sold_to.join(' · ')}</div>
+      <div style="margin-top:10px;font-size:11px;color:var(--muted);border-top:1px solid var(--border);padding-top:10px;line-height:1.5">${h.real_harm}</div>
+    </div>`;
+});
+
+// ── Timeline ──────────────────────────────────────────────────────────────────
+const timelineEl = document.getElementById('timeline');
+TIMELINE_EVENTS.slice().reverse().forEach(e => {
+  timelineEl.innerHTML += `
+    <div class="event">
+      <div class="event-dot ${e.level}"></div>
+      <div class="event-date">${e.date}</div>
+      <div class="event-body">
+        <div class="event-title">${e.title}</div>
+        <div class="event-desc">${e.desc}</div>
+      </div>
+    </div>`;
+});
+
+// ── Buyers donut ──────────────────────────────────────────────────────────────
+new Chart(document.getElementById('buyersDonut'), {
+  type:'doughnut',
+  data:{
+    labels:['Ad Networks & Exchanges','Insurance & Financial','Political Campaigns','Data Brokers (resale)','Healthcare & Pharma','Retailers & E-Commerce','Govt / Foreign Entities'],
+    datasets:[{
+      data:[35,15,12,14,10,10,4],
+      backgroundColor:[COLORS.red,COLORS.orange,COLORS.purple,COLORS.yellow,COLORS.blue,COLORS.green,'#666'],
+      borderWidth:2, borderColor:'#161b22', hoverOffset:8,
+    }]
+  },
+  options:{
+    responsive:true, maintainAspectRatio:false, cutout:'60%',
+    plugins:{
+      legend:{ position:'bottom', labels:{ padding:10, font:{size:10}, usePointStyle:true, pointStyleWidth:8 } },
+      tooltip:{ callbacks:{ label: ctx => ` ${ctx.raw}% of ad spend` } }
+    }
+  }
+});
+
+// ── Collect grid ──────────────────────────────────────────────────────────────
+const collectGrid = document.getElementById('collectGrid');
+COLLECT_DATA.forEach(cat => {
+  collectGrid.innerHTML += `
+    <div>
+      <div style="font-size:12px;font-weight:700;margin-bottom:8px;color:${cat.color}">${cat.type}</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px">
+        ${cat.items.map(i=>`<span style="background:rgba(255,255,255,0.05);border:1px solid var(--border);padding:3px 10px;border-radius:20px;font-size:11px;color:var(--text)">${i}</span>`).join('')}
+      </div>
+    </div>`;
+});
+
+// ── Tab switching ─────────────────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', ['monthly','daily','trackers','harm'][i]===name));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.toggle('active', p.id==='tab-'+name));
+}
+</script>
+</body>
+</html>

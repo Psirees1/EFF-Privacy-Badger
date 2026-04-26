@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Privacy Badger Live Tracker</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface2: #1c2230;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --red: #e05252;
+    --yellow: #f5a623;
+    --blue: #52b0e0;
+    --green: #52e07c;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    width: 380px;
+    min-height: 200px;
+    max-height: 600px;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-size: 13px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Header */
+  .header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+
+  .header-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .logo { font-size: 20px; }
+
+  .site-name {
+    font-weight: 700;
+    font-size: 13px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 180px;
+  }
+
+  .site-sub {
+    font-size: 10px;
+    color: var(--muted);
+  }
+
+  /* KPI row */
+  .kpi-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 1px;
+    background: var(--border);
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .kpi {
+    background: var(--surface);
+    padding: 10px 8px;
+    text-align: center;
+  }
+
+  .kpi-val {
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  .kpi-val.red   { color: var(--red); }
+  .kpi-val.yellow { color: var(--yellow); }
+  .kpi-val.blue  { color: var(--blue); }
+
+  .kpi-label {
+    font-size: 9px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-top: 3px;
+  }
+
+  /* Filter tabs */
+  .tabs {
+    display: flex;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    flex-shrink: 0;
+  }
+
+  .tab {
+    flex: 1;
+    padding: 7px 4px;
+    text-align: center;
+    font-size: 11px;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all 0.15s;
+    user-select: none;
+  }
+
+  .tab.active {
+    color: var(--text);
+    border-bottom-color: var(--blue);
+  }
+
+  .tab:hover { color: var(--text); }
+
+  /* Tracker list */
+  .tracker-list {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+
+  .tracker-list::-webkit-scrollbar { width: 4px; }
+  .tracker-list::-webkit-scrollbar-track { background: transparent; }
+  .tracker-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .tracker-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    border-bottom: 1px solid rgba(48,54,61,0.5);
+    animation: fadeIn 0.2s ease;
+    transition: background 0.1s;
+  }
+
+  .tracker-item:hover { background: rgba(255,255,255,0.02); }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-4px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .action-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .action-dot.block       { background: var(--red); box-shadow: 0 0 4px var(--red); }
+  .action-dot.cookieblock { background: var(--yellow); box-shadow: 0 0 4px var(--yellow); }
+
+  .tracker-info { flex: 1; min-width: 0; }
+
+  .tracker-domain {
+    font-size: 12px;
+    font-family: 'SF Mono', Monaco, monospace;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .tracker-meta {
+    font-size: 10px;
+    color: var(--muted);
+    margin-top: 1px;
+  }
+
+  .action-badge {
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    padding: 2px 6px;
+    border-radius: 3px;
+    flex-shrink: 0;
+    letter-spacing: 0.3px;
+  }
+
+  .action-badge.block {
+    background: rgba(224,82,82,0.2);
+    color: var(--red);
+    border: 1px solid rgba(224,82,82,0.3);
+  }
+
+  .action-badge.cookieblock {
+    background: rgba(245,166,35,0.15);
+    color: var(--yellow);
+    border: 1px solid rgba(245,166,35,0.3);
+  }
+
+  /* Empty state */
+  .empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 20px;
+    color: var(--muted);
+    text-align: center;
+    gap: 8px;
+  }
+
+  .empty-icon { font-size: 32px; }
+  .empty-title { font-size: 13px; font-weight: 600; color: var(--text); }
+  .empty-sub { font-size: 11px; line-height: 1.5; }
+
+  /* Live indicator */
+  .live-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+    margin-right: 4px;
+    animation: pulse 1.5s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  /* Footer */
+  .footer {
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    padding: 7px 14px;
+    font-size: 10px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+
+  .footer a {
+    color: var(--blue);
+    text-decoration: none;
+    font-size: 10px;
+  }
+
+  .dnt-badge {
+    background: rgba(82,224,124,0.15);
+    color: var(--green);
+    border: 1px solid rgba(82,224,124,0.3);
+    border-radius: 3px;
+    padding: 1px 5px;
+    font-size: 9px;
+    font-weight: 700;
+    margin-left: 4px;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <span class="logo">🦡</span>
+    <div>
+      <div class="site-name" id="siteName">Loading…</div>
+      <div class="site-sub"><span class="live-dot"></span>Live tracking</div>
+    </div>
+  </div>
+  <div style="font-size:10px;color:var(--muted);text-align:right">
+    EFF Privacy<br>Badger
+  </div>
+</div>
+
+<div class="kpi-row">
+  <div class="kpi">
+    <div class="kpi-val red" id="countBlocked">0</div>
+    <div class="kpi-label">EFF: Block-Level</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-val yellow" id="countCookie">0</div>
+    <div class="kpi-label">EFF: Cookie-Level</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-val blue" id="countTotal">0</div>
+    <div class="kpi-label">Total Detected</div>
+  </div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" data-filter="all">All</div>
+  <div class="tab" data-filter="block">🔴 Block-Level</div>
+  <div class="tab" data-filter="cookieblock">🟡 Cookie-Level</div>
+</div>
+
+<div class="tracker-list" id="trackerList">
+  <div class="empty">
+    <div class="empty-icon">🦡</div>
+    <div class="empty-title">Watching for trackers…</div>
+    <div class="empty-sub">Browse any website and trackers<br>will appear here in real time.</div>
+  </div>
+</div>
+
+<div class="footer">
+  <a href="#" id="historyLink">🔍 History</a>
+  <a href="#" id="storyLink">📖 Story</a>
+  <a href="#" id="reportLink">📊 Report →</a>
+</div>
+
+<script src="popup.js"></script>
+</body>
+</html>
